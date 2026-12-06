@@ -21,7 +21,7 @@ const scenarioDescription = {
 info = {
     name: scenarioName.ru,
     description: scenarioDescription.ru,
-    version: "1.2",
+    version: "1.3",
     author: "@BOOMikru",
     onStart: true,
 
@@ -33,6 +33,9 @@ info = {
     variables: {
         cachedLightService: undefined,
         externalSubscribed: false,
+        options: undefined,
+        subGen: undefined,
+        heldBySwitch: undefined,
         manualHold: false,
         offTimerId: undefined,
         manualHoldSafetyTimerId: undefined,
@@ -45,8 +48,27 @@ info = {
 function trigger(source, value, variables, options, context) {
     try {
         variables.cachedLightService = source.getService();
+        // Подписка и таймеры живут дольше одного вызова trigger и читают настройки
+        // отсюда, а не из своего замыкания: иначе они навсегда остаются с опциями
+        // того вызова, в котором были созданы.
+        variables.options = options;
 
+        // Отдельного признака старта хаб не даёт: первый вызов на свежих variables —
+        // это запуск хаба или сохранение сценария, а не действие пользователя.
+        const isStart = !variables.externalSubscribed;
         ensureExternalSubscription(variables, options);
+
+        if (isStart) {
+            handleStart(source, value, variables, options);
+            return;
+        }
+
+        // Хаб повторил стартовый вызов на живом экземпляре (например, сохранили
+        // настройки): лампу никто не трогал, достаточно того, что опции обновлены.
+        if (isHubStartContext(context)) {
+            logInfo("Повторный стартовый вызов — настройки обновлены, состояние не трогаю", source, options.debug);
+            return;
+        }
 
         if (isSelfChanged(context)) {
             logInfo("Лампа изменена самим сценарием — пропуск", source, options.debug);
@@ -81,6 +103,21 @@ function trigger(source, value, variables, options, context) {
     }
 }
 
+// Старт — не ручное действие: ни ручное удержание, ни блокировку авто-включения
+// здесь ставить нельзя. Горящая лампа получает обычный таймер выключения, как
+// будто её только что включила автоматика.
+function handleStart(source, value, variables, options) {
+    variables.manualHold = false;
+    variables.manualOffLock = false;
+    rememberSwitchesOnAtStart(variables, options);
+    if (value !== true) {
+        logInfo("Старт: лампа выключена — жду событий датчиков и ручных входов", source, options.debug);
+        return;
+    }
+    logInfo("Старт: лампа уже включена — ручное удержание не ставлю, выключение по обычным правилам", source, options.debug);
+    syncOffTimerWhenLightOnWithoutOccupancy(variables, options);
+}
+
 function ensureExternalSubscription(variables, options) {
     if (variables.externalSubscribed) {
         return;
@@ -92,11 +129,18 @@ function ensureExternalSubscription(variables, options) {
     // со «старым» variables (где, например, нет актуальной блокировки) и может
     // некорректно управлять светом. Метим каждую подписку «поколением» в общем
     // хранилище global (переживает пересохранение): актуальна только подписка
-    // последнего поколения, более старые делают no-op. Если global недоступен —
-    // защита просто отключается, поведение как раньше.
+    // последнего поколения, более старые делают no-op. Тем же номером помечены и
+    // таймеры (scheduleGuardedTimeout). Если global недоступен — защита
+    // отключается, поведение как раньше, но в отладке об этом остаётся строка.
     const subGen = nextSubscriptionGeneration(variables);
+    variables.subGen = subGen;
 
-    logInfo("Старт: подписка на датчики и ручные входы создана" + (subGen ? " (поколение " + subGen.gen + ")" : ""), variables.cachedLightService, options.debug);
+    logInfo(
+        "Старт: подписка на датчики и ручные входы создана" +
+            (subGen ? " (поколение " + subGen.gen + ")" : " (хранилище global недоступно — подписки и таймеры прошлых запусков не отсекаются)"),
+        variables.cachedLightService,
+        options.debug
+    );
 
     Hub.subscribeWithCondition(
         "",
@@ -124,7 +168,7 @@ function ensureExternalSubscription(variables, options) {
                 if (isStaleSubscription(subGen)) {
                     return;
                 }
-                handleExternalCharacteristicEvent(extSource, extValue, variables, options);
+                handleExternalCharacteristicEvent(extSource, extValue, variables, variables.options || options);
             } catch (err) {
                 logError("Внешняя подписка: " + err.message, extSource);
             }
@@ -164,6 +208,20 @@ function isStaleSubscription(subGen) {
     }
 }
 
+// Ставит таймер, который молчит, если сценарий с тех пор перезапущен (сменилось
+// поколение), и отдаёт колбэку настройки, актуальные на момент срабатывания.
+function scheduleGuardedTimeout(variables, timerField, delayMs, callback) {
+    const subGen = variables.subGen;
+    const fallbackOptions = variables.options;
+    variables[timerField] = setTimeout(() => {
+        variables[timerField] = undefined;
+        if (isStaleSubscription(subGen)) {
+            return;
+        }
+        callback(variables.options || fallbackOptions);
+    }, delayMs);
+}
+
 function handleExternalCharacteristicEvent(src, val, variables, options) {
     const svc = src.getService();
     if (!svc) {
@@ -194,6 +252,9 @@ function handleExternalCharacteristicEvent(src, val, variables, options) {
     if (isManualControlOption(options, uuid)) {
         if (isManualInputBlockedByGate(options)) {
             logInfo("Ручной вход проигнорирован: выключатель «Разрешение автоматики» запрещает автоматику (опция «Также не реагировать на ручные входы»)", src, options.debug);
+            if (st === HS.Switch && ct === HC.On && val !== true) {
+                forgetHoldingSwitch(variables, uuid);
+            }
         } else if (handleManualControlEvent(src, uuid, val, st, ct, variables, options)) {
             return;
         }
@@ -212,8 +273,12 @@ function handleManualControlEvent(src, uuid, val, st, ct, variables, options) {
     if (st === HS.Switch && ct === HC.On) {
         if (val === true) {
             logInfo("Ручной выключатель ВКЛ — включаю лампу", src, options.debug);
+            rememberHoldingSwitch(variables, uuid);
             manualTurnOn(variables, options, src, true);
-        } else if (isAnyManualSwitchOn(options, uuid)) {
+            return true;
+        }
+        forgetHoldingSwitch(variables, uuid);
+        if (isAnyManualSwitchOn(variables, options, uuid)) {
             logInfo("Ручной выключатель ВЫКЛ, но другой ручной выключатель ещё ВКЛ — лампа остаётся включённой", src, options.debug);
         } else {
             logInfo("Ручной выключатель ВЫКЛ — выключаю лампу", src, options.debug);
@@ -272,15 +337,14 @@ function scheduleManualOffLockRelease(variables, options, logSource) {
     }
     logInfo("Блокировка ручного выключения: активность спала, сниму блокировку через " + sec + " с, если активность не вернётся", logSource, options.debug);
     const lightSvc = variables.cachedLightService;
-    variables.manualOffLockTimerId = setTimeout(() => {
-        variables.manualOffLockTimerId = undefined;
-        if (computeOccupancyActive(options)) {
-            logInfo("Блокировка ручного выключения сохраняется: активность вернулась до истечения таймаута", lightSvc, options.debug);
+    scheduleGuardedTimeout(variables, "manualOffLockTimerId", sec * 1000, (opts) => {
+        if (computeOccupancyActive(opts)) {
+            logInfo("Блокировка ручного выключения сохраняется: активность вернулась до истечения таймаута", lightSvc, opts.debug);
             return;
         }
         variables.manualOffLock = false;
-        logInfo("Блокировка ручного выключения снята: свет погас бы сам (активности не было " + sec + " с)", lightSvc, options.debug);
-    }, sec * 1000);
+        logInfo("Блокировка ручного выключения снята: свет погас бы сам (активности не было " + sec + " с)", lightSvc, opts.debug);
+    });
 }
 
 function clearManualOffLockTimer(variables, options, logSource) {
@@ -376,7 +440,7 @@ function manualTurnOn(variables, options, logSource, fromManualSwitch) {
 function restartOffTimers(variables, options, logSource) {
     clearOffTimer(variables, options, logSource);
     clearManualHoldSafetyTimer(variables, options, logSource);
-    if (isAnyManualSwitchOn(options) || computeOccupancyActive(options)) {
+    if (isAnyManualSwitchOn(variables, options) || computeOccupancyActive(options)) {
         return;
     }
     if (variables.manualHold) {
@@ -530,7 +594,7 @@ function isLuxAllowsAutoOn(options) {
 // Проверяет, можно ли сейчас выключить свет, и выключает, если можно.
 // Используется при offDelaySeconds=0 и в коллбэке offTimer'а.
 function tryActuallyTurnOff(variables, options, logSource) {
-    if (isAnyManualSwitchOn(options)) {
+    if (isAnyManualSwitchOn(variables, options)) {
         logInfo("Выключение отменено: ручной выключатель в On удерживает свет", logSource, options.debug);
         return;
     }
@@ -548,7 +612,7 @@ function tryActuallyTurnOff(variables, options, logSource) {
 
 function scheduleOffTimer(variables, options, logSource) {
     clearOffTimer(variables, options, logSource);
-    if (isAnyManualSwitchOn(options)) {
+    if (isAnyManualSwitchOn(variables, options)) {
         logInfo("Таймер выключения не нужен: ручной выключатель в On удерживает свет", logSource, options.debug);
         return;
     }
@@ -559,11 +623,10 @@ function scheduleOffTimer(variables, options, logSource) {
         return;
     }
     logInfo("Таймер выключения: выключу через " + sec + " с, если активность не вернётся", logSource, options.debug);
-    variables.offTimerId = setTimeout(() => {
-        variables.offTimerId = undefined;
-        logInfo("Таймер выключения сработал", variables.cachedLightService, options.debug);
-        tryActuallyTurnOff(variables, options, variables.cachedLightService);
-    }, sec * 1000);
+    scheduleGuardedTimeout(variables, "offTimerId", sec * 1000, (opts) => {
+        logInfo("Таймер выключения сработал", variables.cachedLightService, opts.debug);
+        tryActuallyTurnOff(variables, opts, variables.cachedLightService);
+    });
 }
 
 function clearOffTimer(variables, options, logSource) {
@@ -576,7 +639,7 @@ function clearOffTimer(variables, options, logSource) {
 
 function scheduleManualHoldSafetyTimer(variables, options, logSource) {
     clearManualHoldSafetyTimer(variables, options, logSource);
-    if (isAnyManualSwitchOn(options)) {
+    if (isAnyManualSwitchOn(variables, options)) {
         logInfo("Защитный таймаут ручного режима не нужен: ручной выключатель в On удерживает свет", logSource, options.debug);
         return;
     }
@@ -586,27 +649,26 @@ function scheduleManualHoldSafetyTimer(variables, options, logSource) {
         return;
     }
     logInfo("Защитный таймаут ручного режима: выключу через " + sec + " с, если активности не будет", logSource, options.debug);
-    variables.manualHoldSafetyTimerId = setTimeout(() => {
-        variables.manualHoldSafetyTimerId = undefined;
+    scheduleGuardedTimeout(variables, "manualHoldSafetyTimerId", sec * 1000, (opts) => {
         const lightSvc = variables.cachedLightService;
-        logInfo("Защитный таймаут ручного режима сработал", lightSvc, options.debug);
-        if (isAnyManualSwitchOn(options)) {
-            logInfo("Защитный таймаут отменён: ручной выключатель в On", lightSvc, options.debug);
+        logInfo("Защитный таймаут ручного режима сработал", lightSvc, opts.debug);
+        if (isAnyManualSwitchOn(variables, opts)) {
+            logInfo("Защитный таймаут отменён: ручной выключатель в On", lightSvc, opts.debug);
             return;
         }
         if (!variables.manualHold) {
-            logInfo("Защитный таймаут отменён: ручное удержание уже снято", lightSvc, options.debug);
+            logInfo("Защитный таймаут отменён: ручное удержание уже снято", lightSvc, opts.debug);
             return;
         }
-        if (computeOccupancyActive(options)) {
-            logInfo("Защитный таймаут отменён: снова появилась активность датчиков", lightSvc, options.debug);
+        if (computeOccupancyActive(opts)) {
+            logInfo("Защитный таймаут отменён: снова появилась активность датчиков", lightSvc, opts.debug);
             return;
         }
         variables.manualHold = false;
         variables.lastSensorAutoOnAt = undefined;
-        logInfo("Защитный таймаут ручного режима: выключаю лампу", lightSvc, options.debug);
-        setLightOn(lightSvc, false, options, lightSvc);
-    }, sec * 1000);
+        logInfo("Защитный таймаут ручного режима: выключаю лампу", lightSvc, opts.debug);
+        setLightOn(lightSvc, false, opts, lightSvc);
+    });
 }
 
 function clearManualHoldSafetyTimer(variables, options, logSource) {
@@ -703,7 +765,10 @@ function isManualControlOption(options, serviceUuid) {
     return false;
 }
 
-function isAnyManualSwitchOn(options, excludeUuid) {
+// Свет удерживает только тот ручной выключатель, чьё включение сценарий принял:
+// выключатель, щёлкнутый в On под запретом «Также не реагировать на ручные
+// входы», проигнорирован и держать свет не должен — ни во время запрета, ни после.
+function isAnyManualSwitchOn(variables, options, excludeUuid) {
     for (let i = 1; i <= MAX_MANUAL_CONTROL_SLOTS; i++) {
         const key = "manualControl" + i;
         const v = options[key];
@@ -711,6 +776,9 @@ function isAnyManualSwitchOn(options, excludeUuid) {
             continue;
         }
         if (excludeUuid && v === excludeUuid) {
+            continue;
+        }
+        if (!isHoldingSwitch(variables, v)) {
             continue;
         }
         const svc = getServiceFromListOption(options, key);
@@ -725,6 +793,43 @@ function isAnyManualSwitchOn(options, excludeUuid) {
         }
     }
     return false;
+}
+
+function isHoldingSwitch(variables, serviceUuid) {
+    return !!variables.heldBySwitch && variables.heldBySwitch[serviceUuid] === true;
+}
+
+function rememberHoldingSwitch(variables, serviceUuid) {
+    if (!variables.heldBySwitch) {
+        variables.heldBySwitch = {};
+    }
+    variables.heldBySwitch[serviceUuid] = true;
+}
+
+function forgetHoldingSwitch(variables, serviceUuid) {
+    if (variables.heldBySwitch) {
+        delete variables.heldBySwitch[serviceUuid];
+    }
+}
+
+// На старте события включения уже не будет, поэтому включённые ручные выключатели
+// считаются принятыми сразу — кроме случая, когда ручные входы сейчас под запретом.
+function rememberSwitchesOnAtStart(variables, options) {
+    variables.heldBySwitch = {};
+    if (isManualInputBlockedByGate(options)) {
+        return;
+    }
+    for (let i = 1; i <= MAX_MANUAL_CONTROL_SLOTS; i++) {
+        const key = "manualControl" + i;
+        const svc = getServiceFromListOption(options, key);
+        if (svc && svc.getType() === HS.Switch && svc.getCharacteristic(HC.On).getValue() === true) {
+            rememberHoldingSwitch(variables, options[key]);
+        }
+    }
+}
+
+function isHubStartContext(context) {
+    return !!context && context.toString().indexOf(CONTEXT_CONSTANTS.HUB_START) !== -1;
 }
 
 function isSelfChanged(context) {
@@ -1108,5 +1213,6 @@ const CONTEXT_CONSTANTS = {
     DELIMITER: " <- ",
     LOGIC_PREFIX: "LOGIC",
     CHARACTERISTIC_PREFIX: "C",
+    HUB_START: "HUB[OnStart]",
     MIN_ELEMENTS: 3
 };

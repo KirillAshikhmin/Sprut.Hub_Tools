@@ -19,7 +19,7 @@ const DEFAULT_COORDINATES = {
 info = {
   name: scenarioName.ru,
   description: scenarioDescription.ru,
-  version: "1.2",
+  version: "1.4",
   author: "@BOOMikru",
   onStart: true,
   sourceServices: [
@@ -28,7 +28,31 @@ info = {
     HS.IrrigationSystem, HS.Television, HS.HumidifierDehumidifier, HS.CameraControl
   ],
   sourceCharacteristics: [HC.On, HC.Active],
-  options: {
+  options: createOptions(),
+  variables: {
+    initialState: undefined,
+    turnOnTask: undefined,  // Cron задача для включения
+    turnOffTask: undefined,  // Cron задача для отключения
+    lastOnSchedule: undefined,  // Последнее расписание включения (для оптимизации)
+    lastOffSchedule: undefined,  // Последнее расписание отключения (для оптимизации)
+    polarCronTask: undefined,  // Cron задача для проверки окончания полярного дня/ночи
+    lastPolarSchedule: undefined,  // Последнее расписание полярной задачи (для оптимизации)
+    options: undefined,  // Актуальные опции для подписки на «Разрешение автоматики»
+    subGen: undefined,  // Поколение подписки (защита от подписок прошлых запусков)
+    gateSubscribed: false  // Подписка на «Разрешение автоматики» создана
+  }
+}
+
+/**
+ * Создаёт опции сценария. Список выключателей для «Разрешения автоматики»
+ * собирается динамически из устройств хаба, поэтому опции строятся функцией,
+ * а не статическим литералом.
+ * @returns {Object} объект опций сценария
+ */
+function createOptions() {
+  const gateList = collectGateSwitches();
+
+  return {
     desc: {
       name: { en: "", ru: "" },
       desc: scenarioDescription,
@@ -68,7 +92,7 @@ info = {
       type: "Double",
       value: DEFAULT_COORDINATES.LONGITUDE,
       minValue: -180,
-      maxValue: 180,
+      maxValue: 180
     },
     elevation: {
       name: {
@@ -175,28 +199,78 @@ info = {
       type: "Boolean",
       value: false
     },
-    invert: {
-      name: {
-        en: "Invert",
-        ru: "Инвертировать"
-      },
+    groupAutomationLimits: {
+      name: { ru: "  РАЗРЕШЕНИЕ АВТОМАТИКИ", en: "  ALLOW AUTOMATION" },
+      type: "String",
+      value: "",
+      formType: "status"
+    },
+    gateAutoSwitch: {
+      name: { ru: "Разрешение автоматики", en: "Allow automation" },
       desc: {
-        en: "If enabled, the switch will be turned off at sunrise time and turned on at sunset time",
-        ru: "Если включено, выключатель будет отключаться во время восхода и включаться во время заката"
+        ru: "Необязательно. Пока этот выключатель включён, автоматика разрешена: устройство управляется расписанием день/ночь. Когда выключатель выключен, автоматика запрещена и устройство принудительно переводится в состояние из опции «Поведение». Если поле пустое — ограничения нет.",
+        en: "Optional. While this switch is ON, automation is allowed: the device follows the day/night schedule. While OFF, automation is blocked and the device is forced to the state from «Behavior». Empty = no restriction."
       },
-      type: "Boolean",
-      value: false
+      type: "String",
+      value: "",
+      formType: "list",
+      values: gateList
+    },
+    gateBehavior: {
+      name: { ru: "Поведение", en: "Behavior" },
+      desc: {
+        ru: "Что делает устройство в зависимости от выключателя «Разрешение автоматики». Первая половина каждого варианта — полярность расписания при разрешённой автоматике («Днём вкл» — как раньше без инверсии, «Днём выкл» — как раньше с инверсией). Вторая половина — состояние устройства, когда автоматика запрещена. Работает и без выбранного выключателя: тогда действует только полярность расписания.",
+        en: "What the device does depending on the «Allow automation» switch. The first part of each option is the schedule polarity while automation is allowed («Day on» — as before without invert, «Day off» — as before with invert). The second part is the device state while automation is blocked. Works without the switch too: then only the schedule polarity applies."
+      },
+      type: "String",
+      value: "dayOn-blockOff",
+      formType: "list",
+      values: [
+        { name: { ru: "Днём вкл · при запрете вкл", en: "Day on · blocked: on" }, value: "dayOn-blockOn" },
+        { name: { ru: "Днём вкл · при запрете выкл", en: "Day on · blocked: off" }, value: "dayOn-blockOff" },
+        { name: { ru: "Днём выкл · при запрете вкл", en: "Day off · blocked: on" }, value: "dayOff-blockOn" },
+        { name: { ru: "Днём выкл · при запрете выкл", en: "Day off · blocked: off" }, value: "dayOff-blockOff" }
+      ]
     }
-  },
-  variables: {
-    initialState: undefined,
-    turnOnTask: undefined,  // Cron задача для включения
-    turnOffTask: undefined,  // Cron задача для отключения
-    lastOnSchedule: undefined,  // Последнее расписание включения (для оптимизации)
-    lastOffSchedule: undefined,  // Последнее расписание отключения (для оптимизации)
-    polarCronTask: undefined,  // Cron задача для проверки окончания полярного дня/ночи
-    lastPolarSchedule: undefined  // Последнее расписание полярной задачи (для оптимизации)
+  };
+}
+
+/**
+ * Компаратор опций списка по русскому имени.
+ * @param {Object} a - первая опция
+ * @param {Object} b - вторая опция
+ * @returns {number} результат сравнения
+ */
+function compareOptionByRuName(a, b) {
+  return a.name.ru.localeCompare(b.name.ru);
+}
+
+/**
+ * Собирает список выключателей хаба для опции «Разрешение автоматики».
+ * Формат имени: "Комната -> Имя аксессуара [Имя сервиса] (uuid)".
+ * @returns {Array} список вида { name: {ru, en}, value } с заголовком «Не выбрано»
+ */
+function collectGateSwitches() {
+  const switches = [];
+  const accessories = Hub.getAccessories();
+  for (let ai = 0; ai < accessories.length; ai++) {
+    const accessory = accessories[ai];
+    const services = accessory.getServices();
+    for (let si = 0; si < services.length; si++) {
+      const svc = services[si];
+      if (svc.getType() !== HS.Switch) {
+        continue;
+      }
+      const accName = accessory.getName();
+      const svcName = svc.getName();
+      const label = accName === svcName ? accName : accName + " " + svcName;
+      const dname = accessory.getRoom().getName() + " -> " + label + " (" + svc.getUUID() + ")";
+      switches.push({ name: { ru: dname, en: dname }, value: svc.getUUID() });
+    }
   }
+  switches.sort(compareOptionByRuName);
+  switches.unshift({ name: { ru: "Не выбрано", en: "Not selected" }, value: "" });
+  return switches;
 }
 
 // Константы для расчета времени восхода и заката
@@ -220,6 +294,18 @@ const CONTEXT_CONSTANTS = {
   MIN_ELEMENTS: 3
 };
 
+// Варианты поведения устройства в зависимости от выключателя «Разрешение
+// автоматики». dayOn — полярность расписания при разрешённой автоматике
+// (true: днём включено, как раньше без инверсии; false: днём выключено,
+// как раньше с инверсией). blockOn — состояние устройства при запрете.
+const GATE_BEHAVIORS = {
+  "dayOn-blockOn":  { dayOn: true,  blockOn: true },
+  "dayOn-blockOff": { dayOn: true,  blockOn: false },
+  "dayOff-blockOn": { dayOn: false, blockOn: true },
+  "dayOff-blockOff": { dayOn: false, blockOn: false }
+};
+const DEFAULT_GATE_BEHAVIOR = "dayOn-blockOff";
+
 const DEBUG = false;  // Включить режим отладки
 const LOG_PREFIX = scenarioName.ru + ". ";
 
@@ -237,11 +323,111 @@ function trigger(source, value, variables, options, context) {
     return;
   }
 
+  // Подписка живёт дольше одного вызова trigger и читает настройки отсюда,
+  // а не из своего замыкания: иначе она навсегда останется с опциями того
+  // вызова, в котором была создана.
+  variables.options = options;
+  ensureGateSubscription(variables, source);
+
   const needChangeState = !options.allowManualControl || !variables.initialState
   variables.initialState = true;
 
   // Если ручное управление разрешено или изменение автоматическое, обновляем состояние и настраиваем cron задачи
   updateDayNightStatus(source, variables, options, needChangeState);
+}
+
+// ============================================================================
+// ПОДПИСКА НА ВЫКЛЮЧАТЕЛЬ «РАЗРЕШЕНИЕ АВТОМАТИКИ»
+// ============================================================================
+
+/**
+ * Создаёт подписку на изменения выключателей. Нужна, потому что хаб вызывает
+ * trigger только для управляемого устройства, а «Разрешение автоматики» —
+ * чужое устройство. В колбэке проверяется, что изменился именно выбранный
+ * выключатель, и тогда состояние устройства приводится к целевому.
+ * @param {Object} variables - переменные сценария
+ * @param {Object} source - характеристика управляемого устройства
+ */
+function ensureGateSubscription(variables, source) {
+  if (variables.gateSubscribed) {
+    return;
+  }
+  variables.gateSubscribed = true;
+
+  // Защита от «зависших» подписок. При пересохранении сценария хаб исполняет
+  // скрипт заново со свежим variables, но старый колбэк подписки остаётся жив
+  // со старым variables и может управлять устройством по устаревшим настройкам.
+  // Метим подписку «поколением» в общем хранилище global (переживает
+  // пересохранение): актуальна только подписка последнего поколения, старые
+  // делают no-op. Если global недоступен — защита отключается, поведение как
+  // раньше, но в логе об этом остаётся строка.
+  const subGen = nextSubscriptionGeneration(source);
+  variables.subGen = subGen;
+
+  logInfo(
+    "Старт: подписка на выключатель «Разрешение автоматики» создана" +
+    (subGen ? " (поколение " + subGen.gen + ")" : " (хранилище global недоступно — подписки прошлых запусков не отсекаются)")
+  );
+
+  Hub.subscribeWithCondition("", "", [HS.Switch], [HC.On], function (extSource, extValue) {
+    try {
+      // Подписка устарела: сценарий пересохранён и создана более новая подписка
+      if (isStaleSubscription(variables.subGen)) {
+        return;
+      }
+      const gateOpt = (variables.options || {}).gateAutoSwitch;
+      if (!gateOpt || gateOpt === "") {
+        return;
+      }
+      if (extSource.getService().getUUID() !== gateOpt) {
+        return;
+      }
+      logInfo("Выключатель «Разрешение автоматики» стал " + (extValue === true ? "ВКЛ" : "ВЫКЛ") + " — применяю поведение");
+      updateDayNightStatus(source, variables, variables.options, true);
+    } catch (error) {
+      logError("Ошибка в подписке на выключатель «Разрешение автоматики»: " + error);
+    }
+  });
+}
+
+/**
+ * Увеличивает счётчик «поколения» подписки в общем хранилище global,
+ * привязанный к UUID управляемого устройства.
+ * @param {Object} source - характеристика управляемого устройства
+ * @returns {Object|null} { key, gen } или null, если global недоступен
+ */
+function nextSubscriptionGeneration(source) {
+  try {
+    if (typeof global === "undefined" || global === null) {
+      return null;
+    }
+    const key = "DN_subGen_" + source.getService().getUUID();
+    const next = (global[key] | 0) + 1;
+    global[key] = next;
+    if ((global[key] | 0) !== next) {
+      return null;
+    }
+    return { key: key, gen: next };
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Проверяет, устарела ли подписка — появилась более новая (сценарий
+ * пересохранён).
+ * @param {Object|null} subGen - поколение подписки
+ * @returns {boolean} true если подписка устарела
+ */
+function isStaleSubscription(subGen) {
+  if (!subGen) {
+    return false;
+  }
+  try {
+    return (global[subGen.key] | 0) !== subGen.gen;
+  } catch (e) {
+    return false;
+  }
 }
 
 // ============================================================================
@@ -305,7 +491,9 @@ function updateDayNightStatus(source, variables, options, needChangeState) {
     // Логирование
     const onTimeStr = formatTime(turnOnTime);
     const offTimeStr = formatTime(turnOffTime);
-    logInfo(`Время включения: ${onTimeStr}, отключения: ${offTimeStr}, целевое состояние: ${shouldBeOn ? "включен" : "отключен"}, изменить состояние: ${needChangeState}`);
+    const automationAllowed = isAutomationAllowed(options);
+    const targetOn = getTargetOnState(shouldBeOn, options);
+    logInfo(`Время включения: ${onTimeStr}, отключения: ${offTimeStr}, день/ночь: ${shouldBeOn ? "день" : "ночь"}, разрешение автоматики: ${automationAllowed ? "вкл" : "выкл"}, целевое состояние: ${targetOn ? "включен" : "отключен"}, изменить состояние: ${needChangeState}`);
   } catch (error) {
     logError("Ошибка при обновлении статуса день-ночь: " + error);
   }
@@ -453,9 +641,9 @@ function getCurrentState(now, turnOnTime, turnOffTime, options) {
   const onMinutes = normalizedOnTime.getHours() * SUN_CONSTANTS.MINUTES_PER_HOUR + normalizedOnTime.getMinutes();
   const offMinutes = normalizedOffTime.getHours() * SUN_CONSTANTS.MINUTES_PER_HOUR + normalizedOffTime.getMinutes();
 
-  // Если время включения равно времени отключения, выключатель всегда отключен
+  // Если время включения равно времени отключения, по расписанию всегда «ночь»
   if (onMinutes === offMinutes) {
-    return false; // Всегда отключен, независимо от invert
+    return false; // Полярность из «Поведения» применится позже в getTargetOnState
   }
 
   // Если время включения меньше времени отключения (обычный случай: включение утром, отключение вечером)
@@ -537,14 +725,67 @@ function createTimeFromNormalized(baseDate, normalizedTime) {
 }
 
 /**
- * Устанавливает значение устройства с учетом инверсии
+ * Возвращает сервис из опции-списка (значение "idАксессуара.idСервиса")
+ * @param {Object} options - опции сценария
+ * @param {string} optionKey - ключ опции
+ * @returns {Object|undefined} сервис или undefined, если не выбран/не найден
+ */
+function getServiceFromListOption(options, optionKey) {
+  if (!options[optionKey] || options[optionKey] === "") {
+    return undefined;
+  }
+  const cdata = options[optionKey].split(".");
+  if (cdata.length < 2) {
+    return undefined;
+  }
+  const accessory = Hub.getAccessory(cdata[0]);
+  if (!accessory) {
+    return undefined;
+  }
+  return accessory.getService(cdata[1]);
+}
+
+/**
+ * Проверяет, разрешена ли автоматика. Выключатель «Разрешение автоматики»
+ * не выбран, недоступен или включён — автоматика разрешена.
+ * @param {Object} options - опции сценария
+ * @returns {boolean} true если автоматика разрешена
+ */
+function isAutomationAllowed(options) {
+  const g = options.gateAutoSwitch;
+  if (!g || g === "") {
+    return true;
+  }
+  const svc = getServiceFromListOption(options, "gateAutoSwitch");
+  if (!svc) {
+    return true;
+  }
+  return svc.getCharacteristic(HC.On).getValue() === true;
+}
+
+/**
+ * Вычисляет целевое состояние устройства с учётом расписания и выключателя
+ * «Разрешение автоматики». При разрешённой автоматике применяется полярность
+ * из выбранного поведения, при запрете — принудительное состояние.
+ * @param {boolean} shouldBeOn - состояние по расписанию (true = день)
+ * @param {Object} options - опции сценария
+ * @returns {boolean} целевое состояние устройства
+ */
+function getTargetOnState(shouldBeOn, options) {
+  const behavior = GATE_BEHAVIORS[options.gateBehavior] || GATE_BEHAVIORS[DEFAULT_GATE_BEHAVIOR];
+  if (isAutomationAllowed(options)) {
+    return behavior.dayOn ? shouldBeOn : !shouldBeOn;
+  }
+  return behavior.blockOn;
+}
+
+/**
+ * Устанавливает значение устройства
  * @param {Object} source - источник события (характеристика)
  * @param {boolean} value - значение для установки
- * @param {boolean} invert - нужно ли инвертировать значение
  * @returns {boolean} true если значение было изменено
  */
-function setDeviceValue(source, value, invert) {
-  if (invert) value = !value;
+function setDeviceValue(source, value) {
   if (source.getType() === HC.On) {
     if (source.getValue() != value) {
       source.setValue(value);
@@ -561,13 +802,15 @@ function setDeviceValue(source, value, invert) {
 }
 
 /**
- * Устанавливает состояние устройства с учетом опции invert и обновляет имя сервиса
+ * Устанавливает состояние устройства с учётом поведения и обновляет имя
+ * сервиса. Имя отражает день/ночь (расписание), а не фактическое состояние
+ * устройства — при инверсии или запрете автоматики оно остаётся правдивым.
  * @param {Object} source - источник события (характеристика)
  * @param {Object} options - опции сценария
- * @param {boolean} shouldBeOn - должно ли устройство быть включено
+ * @param {boolean} shouldBeOn - состояние по расписанию (true = день)
  */
 function setDeviceState(source, options, shouldBeOn) {
-  setDeviceValue(source, shouldBeOn, options.invert === true);
+  setDeviceValue(source, getTargetOnState(shouldBeOn, options));
   updateServiceName(source, options, shouldBeOn);
 }
 
@@ -601,8 +844,10 @@ function handlePolarDayNight(source, variables, options, polarStatus, needChange
   variables.lastPolarSchedule = polarSchedule;
 
   const statusText = isPolarDay ? "день" : "ночь";
-  const stateText = shouldBeOn ? "включен (день)" : "отключен (ночь)";
-  logInfo("Полярный " + statusText + ": выключатель " + stateText);
+  const targetOn = getTargetOnState(shouldBeOn, options);
+  const stateText = targetOn ? "включен" : "отключен";
+  const forcedText = isAutomationAllowed(options) ? "" : " (автоматика запрещена — принудительно)";
+  logInfo("Полярный " + statusText + ": выключатель " + stateText + forcedText);
 }
 
 /**
@@ -770,7 +1015,7 @@ function formatTime(date) {
 function cancelCronTask(task) {
   if (task) {
     try {
-      task.cancel();
+      task.clear();
     } catch (error) {
       // Логируем ошибку для отладки, но не прерываем выполнение
       if (DEBUG) {
@@ -797,6 +1042,12 @@ function createCronTask(schedule, source, variables, options, taskType) {
   try {
     const task = Cron.schedule(schedule, function () {
       try {
+        // Защита от cron-задач прошлых запусков: при пересохранении сценария
+        // хаб исполняет скрипт заново, а старые задачи остаются живы со
+        // старыми настройками. Метка поколения та же, что у подписки.
+        if (isStaleSubscription(variables.subGen)) {
+          return;
+        }
         updateDayNightStatus(source, variables, options, true);
       } catch (error) {
         logError("Ошибка при выполнении cron задачи " + taskType + ": " + error);

@@ -1,21 +1,21 @@
 let servicesList = getServicesByServiceAndCharacteristicType([HS.Switch, HS.Outlet], [HC.On]);
-let sensorsServicesList = getServicesByServiceAndCharacteristicType([HS.TemperatureSensor, HS.Thermostat], [HC.CurrentTemperature]);
+let sensorsServicesList = getServicesByServiceAndCharacteristicType([HS.TemperatureSensor, HS.Thermostat, HS.HeaterCooler], [HC.CurrentTemperature]);
 
-// Выносим описание в переменную для использования в info и options
+// Общее описание для карточки сценария и настроек.
 let scenarioDescription = {
-    ru: "Позволяет реализовать логику виртуального термостата, указав датчик температуры и реле для нагрева или охлаждения. Сценарий получает и устанавливает температуру в помещении, а также включает и отключает реле нагрева и охлаждения в зависимости от текущей и целевой температуры. Поддерживает целевые режимы: Нагрев, Охлаждение, Автоматический и Выключен. Автоматически управляет скоростью вентилятора (если доступна характеристика C_FanSpeed) на основе разницы между текущей и целевой температурой.",
-    en: "Allows you to implement virtual thermostat logic by specifying a temperature sensor and relays for heating or cooling. The scenario receives and sets the temperature in the room, and also turns heating and cooling relays on and off depending on the current and target temperatures. Supports target modes: Heating, Cooling, Automatic and Off. Automatically controls fan speed (if C_FanSpeed characteristic is available) based on the difference between current and target temperature."
+    ru: "Управляет реле нагрева, охлаждения и тёплого пола через Thermostat или HeaterCooler. Может брать температуру с внешнего датчика и рассчитывать текущий режим либо следовать состоянию комнатного термостата. Пол работает вместе с нагревом или по часовому расписанию. «Комфортный пол» прогревает его и после достижения целевой температуры. Поддерживает нагрев, охлаждение, автоматический режим и выключение. При наличии C_FanSpeed регулирует скорость вентилятора по разнице температур.",
+    en: "Controls heating, cooling and floor heating relays through a Thermostat or HeaterCooler. It can use an external temperature sensor and calculate the current state, or follow the room thermostat's own state. The floor runs alongside heating or on an hourly schedule. Comfort floor can warm it after the target temperature is reached. Supports Heat, Cool, Auto and Off modes. Adjusts fan speed to the temperature difference when C_FanSpeed is available."
 };
 
 info = {
     name: "🌡️ Виртуальный термостат",
     description: scenarioDescription.ru,
-    version: "3.1",
+    version: "4.0",
     author: "@BOOMikru",
     onStart: true,
 
-    sourceServices: [HS.Thermostat],
-    sourceCharacteristics: [HC.CurrentHeatingCoolingState, HC.TargetHeatingCoolingState, HC.CurrentTemperature, HC.TargetTemperature, HC.HeatingThresholdTemperature, HC.CoolingThresholdTemperature, HC.C_FanSpeed],
+    sourceServices: [HS.Thermostat, HS.HeaterCooler],
+    sourceCharacteristics: [HC.CurrentHeatingCoolingState, HC.TargetHeatingCoolingState, HC.Active, HC.CurrentHeaterCoolerState, HC.TargetHeaterCoolerState, HC.CurrentTemperature, HC.TargetTemperature, HC.HeatingThresholdTemperature, HC.CoolingThresholdTemperature, HC.C_FanSpeed],
 
     options: {
         desc: {
@@ -34,8 +34,8 @@ info = {
                 ru: "Датчик температуры"
             },
             desc: {
-                ru: "Выберите датчик температуры, по которому будет работать термостат. Значение температуры с датчика будет использоваться как текущая температура.",
-                en: "Select the temperature sensor that the thermostat will use. The temperature value from the sensor will be used as the current temperature."
+                ru: "Выберите внешний датчик температуры. Его показания будут записываться на термостат. Оставьте поле пустым, чтобы использовать собственную температуру Thermostat или HeaterCooler.",
+                en: "Select an external temperature sensor to copy its readings to the thermostat. Leave this empty to use the Thermostat or HeaterCooler's own temperature."
             },
             type: "String",
             value: "",
@@ -48,8 +48,52 @@ info = {
                 ru: "Реле нагрева"
             },
             desc: {
-                ru: "Выберите реле или выключатель для управления нагревом. Реле будет включаться, когда термостат перейдет в режим нагрева.",
-                en: "Select a relay or switch to control heating. The relay will turn on when the thermostat switches to heating mode."
+                ru: "Выберите выключатель или розетку для нагрева. Реле включается, когда термостат запрашивает нагрев.",
+                en: "Select a switch or outlet for heating. The relay turns on when the thermostat requests heat."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        heatingRelay2: {
+            name: { ru: "Реле нагрева 2", en: "Heating relay 2" },
+            desc: {
+                ru: "Дополнительное реле нагрева. Получает команды вместе со всей группой и использует её инверсию. Первое поле можно оставить пустым.",
+                en: "Additional heating relay. Follows the group commands and inversion setting. The first relay field can be empty."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        heatingRelay3: {
+            name: { ru: "Реле нагрева 3", en: "Heating relay 3" },
+            desc: {
+                ru: "Дополнительное реле нагрева. Получает команды вместе со всей группой и использует её инверсию. Первое поле можно оставить пустым.",
+                en: "Additional heating relay. Follows the group commands and inversion setting. The first relay field can be empty."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        heatingRelay4: {
+            name: { ru: "Реле нагрева 4", en: "Heating relay 4" },
+            desc: {
+                ru: "Дополнительное реле нагрева. Получает команды вместе со всей группой и использует её инверсию. Первое поле можно оставить пустым.",
+                en: "Additional heating relay. Follows the group commands and inversion setting. The first relay field can be empty."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        heatingRelay5: {
+            name: { ru: "Реле нагрева 5", en: "Heating relay 5" },
+            desc: {
+                ru: "Дополнительное реле нагрева. Получает команды вместе со всей группой и использует её инверсию. Первое поле можно оставить пустым.",
+                en: "Additional heating relay. Follows the group commands and inversion setting. The first relay field can be empty."
             },
             type: "String",
             value: "",
@@ -62,11 +106,137 @@ info = {
                 ru: "    Инвертировать реле нагрева"
             },
             desc: {
-                ru: "Инвертирует управление реле нагрева. При включении нагрева реле отключается, при отключении нагрева — включается. Полезно для нормально-замкнутой проводки (например, сервопривод отопления, который открыт при отсутствии напряжения). Инверсия применяется на физическом уровне ко всем режимам, включая поведение при отказе датчика и при отключении термостата.",
-                en: "Inverts the heating relay control. When heating turns on the relay turns off, when heating turns off the relay turns on. Useful for normally-closed wiring (for example a heating servo that is open with no power). The inversion is applied at the physical level to all modes, including the sensor failure and thermostat off behaviors."
+                ru: "Все выбранные реле нагрева выключаются при запросе нагрева и включаются, когда нагрев не нужен. Подходит, например, для сервоприводов, открытых без питания. Действует при обычной работе и отказе датчика. При отключении термостата варианты «Нагрев» и «Охлаждение» учитывают инверсию, а «Отключить все реле» и «Включить все реле» задают физическое состояние.",
+                en: "All selected heating relays turn off when heat is requested and on when it is no longer needed. Use this, for example, with actuators that open without power. Applies during normal operation and sensor failure. The Heat and Cool off behaviors respect inversion; Turn off all relays and Turn on all relays set the physical state."
             },
             type: "Boolean",
             value: false
+        },
+        floorHeatingRelay: {
+            name: {
+                en: "Floor heating relay",
+                ru: "Реле тёплого пола"
+            },
+            desc: {
+                ru: "Выберите отдельный выключатель или розетку для тёплого пола. Основное реле нагрева можно не выбирать. Инверсия пола настраивается отдельно.",
+                en: "Select a separate switch or outlet for floor heating. The main heating relay is optional. Floor relay inversion has its own setting."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        floorHeatingRelay2: {
+            name: { ru: "Реле тёплого пола 2", en: "Floor heating relay 2" },
+            desc: {
+                ru: "Дополнительное реле тёплого пола. Получает команды вместе со всей группой и использует её инверсию. Первое поле можно оставить пустым.",
+                en: "Additional floor heating relay. Follows the group commands and inversion setting. The first relay field can be empty."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        floorHeatingRelay3: {
+            name: { ru: "Реле тёплого пола 3", en: "Floor heating relay 3" },
+            desc: {
+                ru: "Дополнительное реле тёплого пола. Получает команды вместе со всей группой и использует её инверсию. Первое поле можно оставить пустым.",
+                en: "Additional floor heating relay. Follows the group commands and inversion setting. The first relay field can be empty."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        floorHeatingRelay4: {
+            name: { ru: "Реле тёплого пола 4", en: "Floor heating relay 4" },
+            desc: {
+                ru: "Дополнительное реле тёплого пола. Получает команды вместе со всей группой и использует её инверсию. Первое поле можно оставить пустым.",
+                en: "Additional floor heating relay. Follows the group commands and inversion setting. The first relay field can be empty."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        floorHeatingRelay5: {
+            name: { ru: "Реле тёплого пола 5", en: "Floor heating relay 5" },
+            desc: {
+                ru: "Дополнительное реле тёплого пола. Получает команды вместе со всей группой и использует её инверсию. Первое поле можно оставить пустым.",
+                en: "Additional floor heating relay. Follows the group commands and inversion setting. The first relay field can be empty."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        floorHeatingRelayInvert: {
+            name: {
+                en: "    Invert floor heating relay",
+                ru: "    Инвертировать реле тёплого пола"
+            },
+            desc: {
+                ru: "Все выбранные реле пола выключаются при запросе прогрева и включаются, когда прогрев не нужен. Действует при обычном и комфортном прогреве, при отказе датчика и для вариантов «Нагрев» и «Охлаждение» при отключении термостата. Варианты «Отключить все реле» и «Включить все реле» задают физическое состояние без инверсии.",
+                en: "All selected floor relays turn off when floor heating is requested and on when it is no longer needed. Applies to regular and comfort heating, sensor failure, and the Heat and Cool off behaviors. Turn off all relays and Turn on all relays set the physical state without inversion."
+            },
+            type: "Boolean",
+            value: false
+        },
+        floorHeatingMode: {
+            name: {
+                en: "Floor heating operation",
+                ru: "Принцип работы тёплого пола"
+            },
+            desc: {
+                ru: "По умолчанию пол работает всё время, пока термостат запрашивает нагрев. В режимах по времени прогрев разрешён в первые 15, 40 или 45 минут каждого часа по часам хаба, также только при запросе нагрева. Повторные события не начинают интервал заново. При охлаждении пол выключен. Настройки отключения термостата и отказа датчика имеют приоритет над расписанием.",
+                en: "By default the floor runs whenever the thermostat requests heat. Timed modes allow heating during the first 15, 40 or 45 minutes of each hour on the hub clock, while heat is requested. Events do not restart the window. The floor is off during cooling. Thermostat off and sensor failure settings override the schedule."
+            },
+            type: "Integer",
+            value: 0,
+            formType: "list",
+            values: [
+                { value: 0, name: { en: "Alongside heating", ru: "Параллельно нагреву" } },
+                { value: 15, name: { en: "15 minutes per hour", ru: "15 минут в час" } },
+                { value: 40, name: { en: "40 minutes per hour", ru: "40 минут в час" } },
+                { value: 45, name: { en: "45 minutes per hour", ru: "45 минут в час" } }
+            ]
+        },
+        comfortFloor: {
+            name: {
+                en: "Comfort floor",
+                ru: "Комфортный пол"
+            },
+            desc: {
+                ru: "Прогревать пол в начале каждого часа от 5 до 30 минут, даже после достижения цели. По умолчанию выключено. Прогрев прекращается при превышении цели на значение опции «Максимум выше цели для комфортного пола»; также запрещён при охлаждении и в пассивных режимах. HeaterCooler использует Порог нагрева. Thermostat использует Целевую температуру, а в Авто с двумя заданными порогами использует Порог нагрева. Комфортный и основной интервалы начинаются вместе, их длительности не складываются.",
+                en: "Warm the floor for 5 to 30 minutes at the start of each hour, even after the target is reached. Disabled by default. Comfort heating stops when the target is exceeded by the value of the \"Max above target for comfort floor\" option and is disabled during cooling and in passive modes. HeaterCooler uses the heating threshold. Thermostat uses the target temperature, or the heating threshold in Auto when both thresholds are set. Comfort and regular windows start together; their durations do not add up."
+            },
+            type: "Integer",
+            value: 0,
+            formType: "list",
+            values: [
+                { value: 0, name: { en: "Off", ru: "Выключено" } },
+                { value: 5, name: { en: "5 minutes per hour", ru: "5 минут в час" } },
+                { value: 10, name: { en: "10 minutes per hour", ru: "10 минут в час" } },
+                { value: 15, name: { en: "15 minutes per hour", ru: "15 минут в час" } },
+                { value: 20, name: { en: "20 minutes per hour", ru: "20 минут в час" } },
+                { value: 25, name: { en: "25 minutes per hour", ru: "25 минут в час" } },
+                { value: 30, name: { en: "30 minutes per hour", ru: "30 минут в час" } }
+            ]
+        },
+        comfortFloorMaxDelta: {
+            name: {
+                en: "Max above target for comfort floor (°C)",
+                ru: "Максимум выше цели для комфортного пола (°C)"
+            },
+            desc: {
+                ru: "Комфортный прогрев пола выполняется, пока температура ниже целевой плюс это значение. Дробные значения допускаются. По умолчанию 3 °C.",
+                en: "Comfort floor heating runs while the temperature is below the target plus this value. Fractional values are allowed. Default 3 °C."
+            },
+            type: "Double",
+            value: 3,
+            minValue: 0,
+            maxValue: 30,
+            minStep: 0.1
         },
         coolingRelay: {
             name: {
@@ -74,8 +244,52 @@ info = {
                 ru: "Реле охлаждения"
             },
             desc: {
-                ru: "Выберите реле или выключатель для управления охлаждением. Реле будет включаться, когда термостат перейдет в режим охлаждения.",
-                en: "Select a relay or switch to control cooling. The relay will turn on when the thermostat switches to cooling mode."
+                ru: "Выберите выключатель или розетку для охлаждения. Реле включается, когда термостат запрашивает охлаждение.",
+                en: "Select a switch or outlet for cooling. The relay turns on when the thermostat requests cooling."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        coolingRelay2: {
+            name: { ru: "Реле охлаждения 2", en: "Cooling relay 2" },
+            desc: {
+                ru: "Дополнительное реле охлаждения. Получает команды вместе со всей группой и использует её инверсию. Первое поле можно оставить пустым.",
+                en: "Additional cooling relay. Follows the group commands and inversion setting. The first relay field can be empty."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        coolingRelay3: {
+            name: { ru: "Реле охлаждения 3", en: "Cooling relay 3" },
+            desc: {
+                ru: "Дополнительное реле охлаждения. Получает команды вместе со всей группой и использует её инверсию. Первое поле можно оставить пустым.",
+                en: "Additional cooling relay. Follows the group commands and inversion setting. The first relay field can be empty."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        coolingRelay4: {
+            name: { ru: "Реле охлаждения 4", en: "Cooling relay 4" },
+            desc: {
+                ru: "Дополнительное реле охлаждения. Получает команды вместе со всей группой и использует её инверсию. Первое поле можно оставить пустым.",
+                en: "Additional cooling relay. Follows the group commands and inversion setting. The first relay field can be empty."
+            },
+            type: "String",
+            value: "",
+            formType: "list",
+            values: servicesList
+        },
+        coolingRelay5: {
+            name: { ru: "Реле охлаждения 5", en: "Cooling relay 5" },
+            desc: {
+                ru: "Дополнительное реле охлаждения. Получает команды вместе со всей группой и использует её инверсию. Первое поле можно оставить пустым.",
+                en: "Additional cooling relay. Follows the group commands and inversion setting. The first relay field can be empty."
             },
             type: "String",
             value: "",
@@ -88,8 +302,8 @@ info = {
                 ru: "    Инвертировать реле охлаждения"
             },
             desc: {
-                ru: "Инвертирует управление реле охлаждения. При включении охлаждения реле отключается, при отключении охлаждения — включается.",
-                en: "Inverts the cooling relay control. When cooling turns on the relay turns off, when cooling turns off the relay turns on."
+                ru: "Все выбранные реле охлаждения выключаются при запросе охлаждения и включаются, когда охлаждение не нужно. Правила инверсии такие же, как для группы нагрева.",
+                en: "All selected cooling relays turn off when cooling is requested and on when it is no longer needed. Follows the same inversion rules as the heating group."
             },
             type: "Boolean",
             value: false
@@ -109,8 +323,8 @@ info = {
                 ru: "Эмуляция обычного термостата"
             },
             desc: {
-                ru: "Если включено, сценарий сам вычисляет Текущий режим термостата (нагревает / охлаждает / выключен) на основе Целевого режима, текущей и целевой температур (для режима Автоматически — Порогов нагрева/охлаждения). В этом случае базовый сценарий 'Обычный термостат' можно не подключать. Целевая влажность не поддерживается.",
-                en: "If enabled, the scenario calculates the Current heating/cooling state (heating / cooling / off) itself based on Target state, current and target temperatures (for Auto mode — Heating/Cooling Threshold). In this case the built-in 'Plain thermostat' scenario does not need to be connected. Target humidity is not supported."
+                ru: "Сценарий рассчитывает текущий режим по выбранному режиму и температурам. Thermostat использует Целевую температуру, в Авто с двумя заданными порогами использует Пороги нагрева и охлаждения. HeaterCooler использует свои пороги и состояния 0/1/2/3; для Авто нужны оба порога. При включённой эмуляции базовый сценарий «Обычный термостат» не нужен. Оставьте эмуляцию выключенной, если текущий режим определяет само устройство. Целевая влажность не поддерживается.",
+                en: "Calculates the current state from the selected mode and temperatures. Thermostat uses the target temperature, or both heating and cooling thresholds in Auto when available. HeaterCooler uses its own thresholds and states 0/1/2/3; Auto requires both thresholds. With emulation enabled, the built-in Plain thermostat scenario is unnecessary. Leave emulation off when the device determines its own current state. Target humidity is not supported."
             },
             type: "Boolean",
             value: false
@@ -121,8 +335,8 @@ info = {
                 ru: "Гистерезис (°C)"
             },
             desc: {
-                ru: "Зона нечувствительности при эмуляции термостата. Нагрев включается, когда температура ниже целевой на гистерезис, и выключается, когда выше целевой на гистерезис. Охлаждение — симметрично. По умолчанию 0.5 °C.",
-                en: "Deadband used by the thermostat emulation. Heating turns on when temperature is below target by the hysteresis value and turns off when above target by the same value. Cooling — symmetrically. Default 0.5 °C."
+                ru: "Разница температур для повторного включения нагрева или охлаждения при эмуляции. Например, при цели 22 °C и гистерезисе 0.5 °C нагрев включается при 21.5 °C и выключается при 22 °C. Охлаждение работает симметрично. По умолчанию 0.5 °C.",
+                en: "Temperature difference needed to restart heating or cooling during emulation. With a 22 °C target and 0.5 °C hysteresis, heating starts at 21.5 °C and stops at 22 °C. Cooling follows the opposite pattern. Default 0.5 °C."
             },
             type: "Double",
             value: 0.5,
@@ -145,8 +359,8 @@ info = {
                 ru: "Поведение при отключении термостата"
             },
             desc: {
-                ru: "Что делать с реле при отключении термостата — когда он не греет и не охлаждает (Целевой режим Выключено, Вентилятор или Осушитель).\nПоведение применяется ОДИН РАЗ при переходе в отключённое состояние. Пока термостат отключён, сценарий больше не управляет этими реле — ими можно управлять вручную или другой логикой. При возврате в активный режим (Нагрев/Охлаждение/Авто) обычное управление реле восстанавливается.\n• 'Отключить все реле' — оба реле физически выключаются (без учёта инверсии). По умолчанию.\n• 'Включить все реле' — оба реле физически включаются (без учёта инверсии).\n• 'Нагрев' — реле нагрева включается, охлаждения выключается (с учётом инверсии).\n• 'Охлаждение' — реле охлаждения включается, нагрева выключается (с учётом инверсии).",
-                en: "What to do with the relays when the thermostat turns off — when it is neither heating nor cooling (Target state Off, Fan or Dry).\nThe behavior is applied ONCE when entering the off state. While the thermostat is off the scenario no longer controls these relays — they can be controlled manually or by other logic. When returning to an active mode (Heat/Cool/Auto) normal relay control is restored.\n• 'Turn off all relays' — both relays are physically turned off (inversion ignored). Default.\n• 'Turn on all relays' — both relays are physically turned on (inversion ignored).\n• 'Heat' — heating relay on, cooling relay off (inversion applied).\n• 'Cool' — cooling relay on, heating relay off (inversion applied)."
+                ru: "Действие при переходе Thermostat в Выключено, Вентилятор или Осушитель, а также при выключении HeaterCooler. Применяется один раз. Затем реле доступны для ручного управления до возврата в активный режим.\n• «Отключить все реле»: физически выключить выбранные реле без учёта инверсии. По умолчанию.\n• «Включить все реле»: физически включить выбранные реле без учёта инверсии.\n• «Нагрев»: включить нагрев и пол, выключить охлаждение с учётом инверсии каждого реле.\n• «Охлаждение»: включить охлаждение, выключить нагрев и пол с учётом инверсии каждого реле.",
+                en: "Action when Thermostat enters Off, Fan or Dry mode, or HeaterCooler is turned off. Applied once. The relays can then be controlled manually until an active mode resumes.\n• Turn off all relays: physically turn off selected relays, ignoring inversion. Default.\n• Turn on all relays: physically turn on selected relays, ignoring inversion.\n• Heat: turn heating and floor on, cooling off, respecting each relay's inversion.\n• Cool: turn cooling on, heating and floor off, respecting each relay's inversion."
             },
             type: "Integer",
             value: 0,
@@ -173,8 +387,8 @@ info = {
                 ru: "Поведение при отказе датчика температуры"
             },
             desc: {
-                ru: "Что делать с реле и термостатом, если от датчика температуры не поступали данные дольше заданного времени.\n• 'Отключить все' — перевести термостат в режим Выключен (Целевой режим = 0) и отключить оба реле.\n• 'Нагрев' — Целевой режим не меняется, включается только реле нагрева.\n• 'Охлаждение' — Целевой режим не меняется, включается только реле охлаждения.\n• 'Ничего не делать' — состояние термостата и реле не трогается.\n• 'Включить все' — Целевой режим не меняется, включаются оба реле.\nИнверсия реле (если включена) применяется поверх выбранного поведения. После восстановления данных с датчика управление реле возвращается в обычный режим.",
-                en: "What to do with the relay and thermostat if no data has been received from the temperature sensor for longer than the specified time.\n• 'Turn off all' — switch thermostat to Off (Target state = 0) and turn off both relays.\n• 'Heat' — Target state is not changed, only the heating relay is turned on.\n• 'Cool' — Target state is not changed, only the cooling relay is turned on.\n• 'Do nothing' — thermostat and relay state are not touched.\n• 'Turn on all' — Target state is not changed, both relays are turned on.\nRelay inversion (if enabled) is applied on top of the selected behavior. After sensor data is restored, relay control returns to normal mode."
+                ru: "Действие, если показания выбранного внешнего датчика не обновлялись дольше заданного времени.\n• «Отключить все»: выключить термостат и все выбранные реле. У Thermostat целевой режим станет 0, у HeaterCooler активность станет 0.\n• «Нагрев»: включить нагрев и пол, выключить охлаждение.\n• «Охлаждение»: включить охлаждение, выключить нагрев и пол.\n• «Ничего не делать»: сохранить состояние термостата и реле.\n• «Включить все»: включить все выбранные реле.\nКроме варианта «Отключить все», активность и целевой режим сохраняются. Все команды реле учитывают инверсию. После восстановления датчика возвращается обычное управление; после аварийного выключения также восстанавливается последний выбранный режим.",
+                en: "Action when the selected external sensor readings have not updated within the timeout.\n• Turn off all: turn off the thermostat and all selected relays. Sets Thermostat target state to 0, or HeaterCooler Active to 0.\n• Heat: turn heating and floor on, cooling off.\n• Cool: turn cooling on, heating and floor off.\n• Do nothing: keep thermostat and relay states.\n• Turn on all: turn on all selected relays.\nAll options except Turn off all preserve Active and target mode. Every relay command respects inversion. Normal control resumes when the sensor recovers; after a failure shutdown, the last selected mode is also restored."
             },
             type: "Integer",
             value: 0,
@@ -193,8 +407,8 @@ info = {
                 ru: "Время до отказа (минуты)"
             },
             desc: {
-                ru: "Через сколько минут отсутствия данных с датчика температуры считать его отказавшим. Кратно 15 минутам, минимум 15. По умолчанию 240 (4 часа). Проверка выполняется каждые 15 минут.",
-                en: "After how many minutes without data from the temperature sensor consider it failed. Multiple of 15, minimum 15. Default 240 (4 hours). Check is performed every 15 minutes."
+                ru: "Сколько минут ждать обновления показаний внешнего датчика до отказа. Минимум 15 минут, шаг 15 минут. По умолчанию 240 минут (4 часа). Проверка выполняется каждые 15 минут.",
+                en: "How many minutes to wait for an external sensor update before treating it as failed. Minimum 15 minutes, in steps of 15. Default 240 minutes (4 hours). Checked every 15 minutes."
             },
             type: "Integer",
             value: 240,
@@ -217,8 +431,8 @@ info = {
                 ru: "Разница температур для вентилятора"
             },
             desc: {
-                ru: "Шаг разницы температур для изменения скорости вентилятора в градусах Цельсия. При разнице от 0 до установленного шага (например 0.5) - скорость 1 (Тихо), от шага (0.5) до 2×шага (1) - скорость 2 (Медленно) и так далее. Управление вентилятором работает только если термостат поддерживает характеристику Скорость вентилятора (C_FanSpeed).",
-                en: "Temperature difference step for changing fan speed in degrees Celsius. From 0 to step (for example 0.5) - speed 1 (Quiet), from step (0.5) to 2×step (1) - speed 2 (Low) and so on. Fan control only works if the thermostat supports the Fan Speed (C_FanSpeed) characteristic."
+                ru: "На сколько градусов должна вырасти разница между текущей и целевой температурой для следующей скорости. При шаге 0.5 °C: разница меньше 0.5 даёт скорость 1, от 0.5 до 1 даёт скорость 2, далее по тому же правилу до скорости 5. Нужна характеристика Скорость вентилятора (C_FanSpeed).",
+                en: "Temperature difference per fan speed step. With a 0.5 °C step, a difference below 0.5 gives speed 1, from 0.5 to 1 gives speed 2, and so on up to speed 5. Requires the Fan Speed (C_FanSpeed) characteristic."
             },
             type: "Double",
             value: 0.5,
@@ -232,8 +446,8 @@ info = {
                 ru: "Ручная фиксация скорости вентилятора"
             },
             desc: {
-                ru: "Если включено, то при ручном изменении скорости вентилятора она перестаёт меняться. Для повторного включения автоматического режима - установите скорость Авто (0).",
-                en: "If enabled, when manually changing the fan speed, it stops changing. To re-enable automatic mode, set the speed to Auto (0)."
+                ru: "Сохранять скорость, выбранную вручную. Чтобы вернуть автоматическое управление, установите Авто (0).",
+                en: "Keep the manually selected fan speed. Set Auto (0) to resume automatic control."
             },
             type: "Boolean",
             value: true
@@ -253,8 +467,8 @@ info = {
                 ru: "Отладка"
             },
             desc: {
-                ru: "Выводить в лог информационные сообщения о работе сценария (изменения температуры, скорости вентилятора, режима эмуляции и т.п.). Предупреждения и ошибки логируются всегда.",
-                en: "Output informational log messages about scenario activity (temperature changes, fan speed, emulation mode etc.). Warnings and errors are always logged."
+                ru: "Записывать в журнал изменения температуры и скорости вентилятора, решения по режимам и реле. Предупреждения и ошибки записываются всегда.",
+                en: "Log temperature and fan speed changes, mode decisions and relay control. Warnings and errors are always logged."
             },
             type: "Boolean",
             value: false
@@ -270,15 +484,15 @@ info = {
         fanSpeedManuallySet: false,
         midnightTask: undefined,
         failureCheckTask: undefined,
+        floorHeatingTask: undefined,
+        floorHeatingGeneration: undefined,
+        floorHeatingOffApplied: false,
         sensorFailed: false,
-        // Последний целевой режим, установленный пользователем (не сценарием).
-        // При отказе датчика в режиме «Отключить» сценарий сбрасывает TargetHCState в 0,
-        // а после восстановления возвращает сюда сохранённое значение.
+        // Последний пользовательский режим для восстановления после отказа датчика.
+        // Храним внутренний код: Off=0, Heat=1, Cool=2, Auto=3 и расширенные режимы Thermostat.
         lastUserTargetState: undefined,
-        // Признак того, что «Поведение при отключении термостата» уже применено.
-        // Пока термостат в пассивном режиме (Выключено/Вентилятор/Осушитель), сценарий
-        // применяет offBehavior ОДИН раз и больше не трогает реле. Сбрасывается при
-        // возврате в активный режим.
+        // После применения offBehavior реле доступны для ручного управления.
+        // Возврат в активный режим сбрасывает этот флаг.
         offBehaviorApplied: false
     }
 };
@@ -288,47 +502,64 @@ function trigger(source, value, variables, options, context) {
         const characteristicType = source.getType()
         const service = source.getService()
 
+        // Новое поколение регистрируем даже без выбранного реле, чтобы после
+        // пересохранения старые задачи и подписки больше не управляли полом.
+        startFloorHeatingCron(service, variables, options)
+
         logDebug(`trigger: характеристика ${characteristicType}, значение ${value}, контекст ${context}`, source, options.debug)
 
-        // Запоминаем последний целевой режим, выставленный пользователем.
-        // Self changes (сценарий сам ставит 0 при отказе) фильтруем — иначе запомним 0.
-        const userChangedTarget = characteristicType === HC.TargetHeatingCoolingState && !isSelfChangeByContext(context)
+        // Собственное аварийное выключение не должно заменять пользовательский выбор.
+        const heaterCooler = isHeaterCooler(service)
+        const targetEvent = heaterCooler
+            ? characteristicType === HC.Active || characteristicType === HC.TargetHeaterCoolerState
+            : characteristicType === HC.TargetHeatingCoolingState
+        const userChangedTarget = targetEvent && !isSelfChangeByContext(context)
+        let userTargetState = value
+        if (heaterCooler) {
+            userTargetState = getTargetState(service)
+            // Сохраняем новый выбор во время аварийного Active=0.
+            // Включим этот режим после восстановления датчика.
+            if (characteristicType === HC.TargetHeaterCoolerState && variables.sensorFailed &&
+                variables.lastUserTargetState != null && isThermostatActive(variables.lastUserTargetState)) {
+                userTargetState = getRequestedTargetState(service)
+            }
+        }
         if (userChangedTarget) {
-            variables.lastUserTargetState = value
-            if (isThermostatActive(value)) {
+            variables.lastUserTargetState = userTargetState
+            if (isThermostatActive(userTargetState)) {
                 if (variables.sensorFailed) {
-                    logError(`Датчик температуры отказал. Режим будет сброшен в Выключен. После восстановления данных режим вернётся к ${value}.`, source)
+                    logError(`Датчик температуры отказал. Режим будет сброшен в Выключен. После восстановления данных режим вернётся к ${userTargetState}.`, source)
                 }
             } else if (variables.sensorFailed) {
-                // Пользователь выключил термостат — отслеживание отказа датчика приостанавливаем.
+                // Пользователь выключил термостат: отслеживание отказа датчика приостанавливаем.
                 variables.sensorFailed = false
                 logDebug("Термостат выключен пользователем — отслеживание отказа датчика приостановлено", source, options.debug)
             }
         }
 
+        // Сначала переносим актуальную температуру, затем принимаем решения по реле.
+        subscribeToTemperatureSensor(source, service, variables, options, context)
+
         if (characteristicType === HC.C_FanSpeed) {
             handleFanSpeedChange(service, value, variables, options, context)
+            updateFloorHeating(service, variables, options)
         } else {
-            // Эмуляция обычного термостата: пересчёт CurrentHeatingCoolingState
+            // Эмуляция записывает текущий режим в кодах выбранного сервиса.
             if (options.emulateThermostat) {
                 computeAndSetCurrentState(service, options)
             }
-            // Управление реле: стандартное поведение — реагируем на любое изменение
-            // характеристик термостата (целевой режим, текущий режим, температуры, пороги).
+            // Реле пересчитываются при любом событии режима, температуры или порога.
             handleHeatingCoolingLogic(source, options, variables)
             updateFanSpeed(service, variables, options)
         }
 
-        // Подписка на датчик температуры
-        subscribeToTemperatureSensor(source, service, variables, options, context)
         // Подписка на реле
         subscribeToRelayState(service, variables, options)
         // Проверка отказа датчика
         startFailureCheckCron(service, variables, options)
 
-        // При включении термостата (переход в активный режим) — немедленная проверка датчика,
-        // чтобы при его недоступности сразу отправить уведомление, не дожидаясь cron.
-        if (userChangedTarget && isThermostatActive(value)) {
+        // При включении проверяем датчик сразу, до ближайшего запуска cron.
+        if (userChangedTarget && isThermostatActive(userTargetState)) {
             logDebug("Термостат включён — немедленная проверка датчика", source, options.debug)
             checkSensorFailure(service, variables, options)
         }
@@ -351,7 +582,7 @@ function handleFanSpeedChange(service, value, variables, options, context) {
         updateFanSpeed(service, variables, options)
         return
     }
-    // Пользователь установил конкретную скорость - ставим флаг только если включена ручная фиксация
+    // Фиксация доступна только вентиляторам с режимом Авто.
     if (fanSpeedChar.getMinValue() > 0) {
         logDebug(`У вентилятора нет режима Авто — флаг ручной фиксации не ставим`, fanSpeedChar, options.debug)
         return
@@ -366,19 +597,17 @@ function handleHeatingCoolingLogic(source, options, variables) {
     // При отказе датчика управление реле берёт на себя applyFailureBehavior
     if (variables && variables.sensorFailed) {
         logDebug("Управление реле в режиме 'отказ датчика'", source, options.debug)
-        applyFailureBehavior(source.getService(), options, source)
+        applyFailureBehavior(source.getService(), options, source, variables)
         return
     }
 
     const service = source.getService()
+    updateFloorHeating(service, variables, options)
 
-    const currentStateChar = service.getCharacteristic(HC.CurrentHeatingCoolingState)
-    const targetStateChar = service.getCharacteristic(HC.TargetHeatingCoolingState)
-    const currentState = currentStateChar ? currentStateChar.getValue() : 0
-    const targetState = targetStateChar ? targetStateChar.getValue() : 0
+    const currentState = getCurrentState(service)
+    const targetState = getTargetState(service)
 
-    // Выключено / Вентилятор / Осушитель — применяем «Поведение при отключении термостата».
-    // Применяем один раз при входе в отключённое состояние, дальше реле не трогаем.
+    // В пассивном режиме применяем offBehavior один раз, затем отпускаем реле.
     if (isThermostatOff(targetState)) {
         if (variables && variables.offBehaviorApplied) {
             logDebug(`Термостат отключён (target=${targetState}) — поведение уже применено, реле не трогаем`, source, options.debug)
@@ -390,10 +619,10 @@ function handleHeatingCoolingLogic(source, options, variables) {
         return
     }
 
-    // Активный режим — снимаем признак отключения, обычное управление реле восстанавливается
+    // Активный режим возвращает автоматическое управление реле.
     if (variables) variables.offBehaviorApplied = false
 
-    // Дальше решает CurrentHeatingCoolingState (значения 0/1/2)
+    // Текущий режим уже приведён к общим кодам 0/1/2.
     if (currentState == 1) {
         logDebug(`Текущий режим = Нагрев → реле нагрева ON, охлаждения OFF`, source, options.debug)
         setHeatingRelay(true, source, options)
@@ -406,26 +635,25 @@ function handleHeatingCoolingLogic(source, options, variables) {
         setCoolingRelay(true, source, options)
         return
     }
-    // currentState == 0 — зона комфорта в активном режиме → оба реле OFF
+    // currentState == 0: зона комфорта в активном режиме → оба реле OFF
     logDebug(`Текущий режим = Выключен (target=${targetState}) → оба реле OFF`, source, options.debug)
     setHeatingRelay(false, source, options)
     setCoolingRelay(false, source, options)
 }
 
-// Вычисляет CurrentHeatingCoolingState (0/1/2) по целевому режиму и температурам с гистерезисом.
-// При эмуляции термостата сам устанавливает значение на характеристику.
-// Возвращает новое значение или undefined, если ничего не меняли.
+// Рассчитывает текущий режим с гистерезисом и записывает его в кодах сервиса.
+// Возвращает внутреннее состояние 0/1/2 или undefined, если расчёт оставил прежний режим.
 function computeAndSetCurrentState(service, options) {
-    const targetStateChar = service.getCharacteristic(HC.TargetHeatingCoolingState)
-    const currentStateChar = service.getCharacteristic(HC.CurrentHeatingCoolingState)
+    const targetStateChar = getTargetStateCharacteristic(service)
+    const currentStateChar = getCurrentStateCharacteristic(service)
     const currentTempChar = service.getCharacteristic(HC.CurrentTemperature)
     if (!targetStateChar || !currentStateChar || !currentTempChar) {
         logDebug("Эмуляция термостата: нет нужных характеристик у термостата, пропуск", currentStateChar || targetStateChar || currentTempChar, options.debug)
         return undefined
     }
 
-    const targetState = targetStateChar.getValue()
-    const currentState = currentStateChar.getValue()
+    const targetState = getTargetState(service)
+    const currentState = getCurrentState(service)
     const currentTemp = currentTempChar.getValue()
     if (currentTemp == null) {
         logDebug("Эмуляция термостата: текущая температура null, пропуск", currentTempChar, options.debug)
@@ -434,13 +662,21 @@ function computeAndSetCurrentState(service, options) {
 
     const hysteresis = options.hysteresis != null ? options.hysteresis : 0.5
     logDebug(`Эмуляция: target=${targetState}, current=${currentState}, temp=${currentTemp}°C, h=${hysteresis}`, currentStateChar, options.debug)
-    const next = decideCurrentState(service, targetState, currentTemp, hysteresis)
+    let next = decideCurrentState(service, targetState, currentTemp, hysteresis)
+    if (next == null && isHeaterCooler(service) && currentStateChar.getValue() == 0 &&
+        (targetState == 1 || targetState == 2)) {
+        const targetTemp = getTargetTemperature(service, targetState)
+        // Включённое устройство в мёртвой зоне переходит из Inactive в Idle.
+        if (targetTemp != null && currentTemp !== "" && targetTemp !== "" &&
+            isFinite(currentTemp) && isFinite(targetTemp)) next = 0
+    }
     if (next == null) {
         logDebug("Эмуляция термостата: состояние не меняем (мёртвая зона или режим без управления)", currentStateChar, options.debug)
         return undefined
     }
-    if (next !== currentState) {
-        currentStateChar.setValue(next)
+    const nextValue = isHeaterCooler(service) ? (targetState == 0 ? 0 : next + 1) : next
+    if (nextValue !== currentStateChar.getValue()) {
+        currentStateChar.setValue(nextValue)
         logDebug(`Эмуляция термостата: текущий режим → ${next}`, currentStateChar, options.debug)
     } else {
         logDebug(`Эмуляция термостата. Текущий режим совпадает с новым`, options.debug)
@@ -448,21 +684,19 @@ function computeAndSetCurrentState(service, options) {
     return next
 }
 
-// Вычисляет следующее значение CurrentHeatingCoolingState по эталонной логике штатного
-// сценария «Обычный термостат» (GenericThermostat). Без побочных эффектов.
-// Возвращает 0/1/2 — новое значение, либо null — оставить текущее значение без изменений.
+// Чистый расчёт по логике «Обычного термостата» (GenericThermostat).
+// Возвращает внутреннее состояние 0/1/2; null сохраняет текущий режим.
 // Коды режимов: OFF=0, HEAT=1, COOL=2, AUTO=3, ECO=-3, FAN_ONLY=-1, DRY=-2.
 //
-// Гистерезис «держится» в самой характеристике: в мёртвой зоне функция возвращает null,
-// поэтому текущий режим (нагрев/охлаждение/выкл) сохраняется до выхода из зоны.
+// В мёртвой зоне null удерживает состояние, записанное в характеристике.
 function decideCurrentState(service, targetState, currentTemp, hysteresis) {
-    // OFF — всегда выключаем
+    // OFF: всегда выключаем
     if (targetState == 0) return 0
 
     const deadband = hysteresis
-    const targetTemp = getCharValue(service, HC.TargetTemperature)
+    const targetTemp = getTargetTemperature(service, targetState)
 
-    // COOL — по Целевой температуре. Выключаем при достижении цели, включаем при перегреве на гистерезис.
+    // COOL: по Целевой температуре. Выключаем при достижении цели, включаем при перегреве на гистерезис.
     if (targetState == 2) {
         if (targetTemp == null) return null
         if (currentTemp <= targetTemp) return 0
@@ -470,7 +704,7 @@ function decideCurrentState(service, targetState, currentTemp, hysteresis) {
         return null // мёртвая зона — состояние не меняем
     }
 
-    // HEAT — симметрично COOL.
+    // HEAT: симметрично COOL.
     if (targetState == 1) {
         if (targetTemp == null) return null
         if (currentTemp >= targetTemp) return 0
@@ -478,11 +712,13 @@ function decideCurrentState(service, targetState, currentTemp, hysteresis) {
         return null // мёртвая зона — состояние не меняем
     }
 
-    // AUTO — по Порогам охлаждения/нагрева. Если хотя бы одного порога нет — по Целевой температуре.
+    // Auto использует оба порога. Thermostat без одного из них использует Целевую температуру.
     if (targetState == 3) {
         const coolThr = getCharValue(service, HC.CoolingThresholdTemperature)
         const heatThr = getCharValue(service, HC.HeatingThresholdTemperature)
         if (coolThr == null || heatThr == null) {
+            // У HeaterCooler нет общей TargetTemperature для подстановки в Авто.
+            if (isHeaterCooler(service)) return null
             if (targetTemp == null) return null
             if (currentTemp - targetTemp >= deadband) return 2
             if (targetTemp - currentTemp >= deadband) return 1
@@ -493,14 +729,69 @@ function decideCurrentState(service, targetState, currentTemp, hysteresis) {
         return 0
     }
 
-    // ECO (-3), FAN_ONLY (-1), DRY (-2) и прочие режимы штатная логика не обрабатывает —
-    // CurrentHeatingCoolingState остаётся без изменений.
+    // ECO (-3), FAN_ONLY (-1), DRY (-2) и неизвестные режимы сохраняют текущее состояние.
     return null
 }
 
 function getCharValue(service, type) {
     const c = service.getCharacteristic(type)
     return c ? c.getValue() : null
+}
+
+// Единые внутренние коды: Off=0, Heat=1, Cool=2, Auto=3.
+// На устройство всегда записываются его собственные характеристики и коды.
+function isHeaterCooler(service) {
+    return service.getType() == HS.HeaterCooler
+}
+
+function getCurrentStateCharacteristic(service) {
+    return service.getCharacteristic(isHeaterCooler(service) ? HC.CurrentHeaterCoolerState : HC.CurrentHeatingCoolingState)
+}
+
+function getTargetStateCharacteristic(service) {
+    return service.getCharacteristic(isHeaterCooler(service) ? HC.TargetHeaterCoolerState : HC.TargetHeatingCoolingState)
+}
+
+function getCurrentState(service) {
+    const characteristic = getCurrentStateCharacteristic(service)
+    const state = characteristic ? characteristic.getValue() : 0
+    if (!isHeaterCooler(service)) return state
+    return state == 2 ? 1 : (state == 3 ? 2 : 0)
+}
+
+function getRequestedTargetState(service) {
+    const characteristic = getTargetStateCharacteristic(service)
+    const state = characteristic ? characteristic.getValue() : null
+    if (!isHeaterCooler(service)) return state == null ? 0 : state
+    if (state == null) return 0
+    return state == 0 ? 3 : (state == 1 || state == 2 ? state : 0)
+}
+
+function getTargetState(service) {
+    if (isHeaterCooler(service) && getCharValue(service, HC.Active) != 1) return 0
+    return getRequestedTargetState(service)
+}
+
+// Вызывается только при аварийном отключении и восстановлении, не в обычном управлении.
+function setTargetState(service, state) {
+    if (!isHeaterCooler(service)) {
+        const target = getTargetStateCharacteristic(service)
+        if (target && target.getValue() !== state) target.setValue(state)
+        return
+    }
+    const active = service.getCharacteristic(HC.Active)
+    if (state != 0) {
+        const target = getTargetStateCharacteristic(service)
+        const nativeState = state == 3 ? 0 : state
+        if (target && target.getValue() !== nativeState) target.setValue(nativeState)
+    }
+    const activeValue = state == 0 ? 0 : 1
+    if (active && active.getValue() !== activeValue) active.setValue(activeValue)
+}
+
+function getTargetTemperature(service, state) {
+    if (!isHeaterCooler(service)) return getCharValue(service, HC.TargetTemperature)
+    return getCharValue(service, state == 2 ? HC.CoolingThresholdTemperature : HC.HeatingThresholdTemperature)
 }
 
 // Термостат выключен / не управляет климатом (пассивный режим): Выключено / Вентилятор / Осушитель.
@@ -512,16 +803,15 @@ function isThermostatActive(targetState) {
     return !isThermostatOff(targetState)
 }
 
-// Выключен ли термостат самим пользователем (для приостановки отслеживания отказа датчика).
-// Опираемся на последний выбранный пользователем режим, а не на «живой» Целевой режим:
-// при failureBehavior=0 сценарий сам ставит Целевой режим в 0, но это не «пользователь выключил».
-// Если пользовательский выбор неизвестен (например, после перезагрузки) — берём текущий режим.
+// Пользовательское выключение приостанавливает мониторинг датчика.
+// Аварийное выключение при failureBehavior=0 сохраняет последний пользовательский режим.
+// До первого выбора, например после перезапуска, используем текущий целевой режим.
 function isThermostatOffByUser(service, variables) {
     let target
     if (variables && variables.lastUserTargetState != null) {
         target = variables.lastUserTargetState
     } else {
-        target = getCharValue(service, HC.TargetHeatingCoolingState)
+        target = getTargetState(service)
     }
     return isThermostatOff(target)
 }
@@ -539,15 +829,15 @@ function subscribeToTemperatureSensor(source, service, variables, options, conte
     if (!variables.subscribe || variables.subscribed != true) {
         showSubscribeMessage(options, context)
         logDebug(`Создаём подписку на изменения датчика (UUID ${options.sensor})`, source, options.debug)
-        let subscribe = Hub.subscribeWithCondition("", "", [HS.TemperatureSensor, HS.Thermostat], [HC.CurrentTemperature], function (sensorSource, sensorValue) {
+        let subscribe = Hub.subscribeWithCondition("", "", [HS.TemperatureSensor, HS.Thermostat, HS.HeaterCooler], [HC.CurrentTemperature], function (sensorSource, sensorValue) {
+            if (!isCurrentScenarioInstance(service, variables)) return
             let sensorService = sensorSource.getService()
             let isSelected = sensorService.getUUID() == options.sensor
             if (isSelected && currentTemperatureCharacteristic) {
-                // Свежий callback подписки означает, что датчик жив.
-                // Если был отказ — восстанавливаем ДО записи значения, чтобы при последующем
-                // handleHeatingCoolingLogic уже работала обычная логика.
-                recoverFromSensorFailure(service, variables, options, sensorSource)
+                // Восстанавливаем обычное управление только после записи свежей
+                // температуры: старая могла разрешать уже недопустимый прогрев пола.
                 setValueFromSensor(sensorSource, variables, options, currentTemperatureCharacteristic)
+                recoverFromSensorFailure(service, variables, options, sensorSource)
             }
         })
         variables.subscribe = subscribe
@@ -556,6 +846,10 @@ function subscribeToTemperatureSensor(source, service, variables, options, conte
     if (!variables.midnightTask) {
         logDebug("Создаём cron задачу полуночного обновления", source, options.debug)
         variables.midnightTask = Cron.schedule("0 0 0 * * *", function () {
+            if (!isCurrentScenarioInstance(service, variables)) {
+                variables.midnightTask.clear()
+                return
+            }
             setValueFromSensor(tempSensorSource, variables, options, currentTemperatureCharacteristic)
             logDebug("Полуночное обновление", source, options.debug)
         });
@@ -563,24 +857,28 @@ function subscribeToTemperatureSensor(source, service, variables, options, conte
 }
 
 function subscribeToRelayState(service, variables, options) {
-    const heatingRelay = getDevice(options, "heatingRelay")
-    const coolingRelay = getDevice(options, "coolingRelay")
+    const relayOptions = getSelectedRelayOptions(options, "heatingRelay")
+        .concat(getSelectedRelayOptions(options, "coolingRelay"), getSelectedRelayOptions(options, "floorHeatingRelay"))
 
-    // Используем любую характеристику термостата для создания source в callback
-    const thermostatSource = service.getCharacteristic(HC.CurrentHeatingCoolingState)
+    // Источник для пересчёта реле после восстановления связи.
+    const thermostatSource = getCurrentStateCharacteristic(service)
 
-    // Создаем одну подписку на онлайн статус для обоих реле
-    if ((heatingRelay || coolingRelay) && (!variables.relaySubscribe || variables.relaySubscribed != true) && thermostatSource) {
-        const heatingRelayAccessoryId = getAccessoryIdFromUUID(options.heatingRelay)
-        const coolingRelayAccessoryId = getAccessoryIdFromUUID(options.coolingRelay)
-        logDebug(`Создаём подписку на онлайн-статус реле (heat=${heatingRelayAccessoryId}, cool=${coolingRelayAccessoryId})`, thermostatSource, options.debug)
+    // Подписываемся по настройкам, даже если сервис ещё недоступен при запуске.
+    if (relayOptions.length > 0 && (!variables.relaySubscribe || variables.relaySubscribed != true) && thermostatSource) {
+        const accessoryIds = []
+        relayOptions.forEach(function (optionName) {
+            const id = getAccessoryIdFromUUID(options[optionName])
+            if (accessoryIds.indexOf(id) < 0) accessoryIds.push(id)
+        })
+        logDebug(`Создаём подписку на онлайн-статус реле (${accessoryIds.join(", ")})`, thermostatSource, options.debug)
 
         let subscribe = Hub.subscribeWithCondition("", "", [HS.AccessoryInformation], [HC.C_Online], function (onlineSource, onlineValue) {
+            if (!isCurrentScenarioInstance(service, variables)) return
             if (onlineValue != true) return
 
             // Получаем идентификатор аксессуара и сравниваем с нашими реле
             const accessoryId = getAccessoryIdFromUUID(onlineSource.getUUID())
-            if (accessoryId == heatingRelayAccessoryId || accessoryId == coolingRelayAccessoryId) {
+            if (accessoryIds.indexOf(accessoryId) >= 0) {
                 logDebug(`Реле ${accessoryId} вернулось в сеть — пересчитываем состояние`, thermostatSource, options.debug)
                 handleHeatingCoolingLogic(thermostatSource, options, variables)
             }
@@ -590,20 +888,170 @@ function subscribeToRelayState(service, variables, options) {
     }
 }
 
-// Устанавливает реле нагрева в логическое состояние value (с учётом инверсии).
+// 0: параллельно нагреву, остальные значения: длительность окна в начале часа.
+function getFloorHeatingMinutes(options) {
+    const minutes = Number(options.floorHeatingMode)
+    return minutes == 15 || minutes == 40 || minutes == 45 ? minutes : 0
+}
+
+function getComfortFloorMinutes(options) {
+    const minutes = Number(options.comfortFloor)
+    return minutes >= 5 && minutes <= 30 && minutes % 5 == 0 ? minutes : 0
+}
+
+// У старых сохранённых настроек опции нет — тогда действует прежний порог 3 °C.
+function getComfortFloorMaxDelta(options) {
+    const value = options ? options.comfortFloorMaxDelta : undefined
+    if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) {
+        return DEFAULT_FLOOR_COMFORT_MAX_DELTA
+    }
+    const delta = Number(value)
+    if (!isFinite(delta) || delta < 0 || delta > 30) return DEFAULT_FLOOR_COMFORT_MAX_DELTA
+    return delta
+}
+
+function isCurrentScenarioInstance(service, variables) {
+    return variables.floorHeatingGeneration == null ||
+        global["VT_floorHeating_" + service.getUUID()] === variables.floorHeatingGeneration
+}
+
+function startFloorHeatingCron(service, variables, options) {
+    if (variables.floorHeatingGeneration != null) return
+    const key = "VT_floorHeating_" + service.getUUID()
+    const generation = (global[key] || 0) + 1
+    global[key] = generation
+    variables.floorHeatingGeneration = generation
+
+    if (getSelectedRelayOptions(options, "floorHeatingRelay").length == 0 ||
+        (getFloorHeatingMinutes(options) == 0 && getComfortFloorMinutes(options) == 0)) return
+    const task = Cron.schedule("0 * * * * *", function () {
+        if (global[key] !== generation) {
+            task.clear()
+            return
+        }
+        updateFloorHeating(service, variables, options)
+    })
+    variables.floorHeatingTask = task
+}
+
+// Отдельное управление полом: таймер не меняет основные реле, режим термостата
+// и скорость вентилятора. Приоритеты совпадают с основной логикой реле.
+function updateFloorHeating(service, variables, options) {
+    if (!variables || !service) return
+    if (!isCurrentScenarioInstance(service, variables)) return
+    const relays = getRelayGroup(options, "floorHeatingRelay")
+    if (relays.length == 0) return
+    const source = getCurrentStateCharacteristic(service)
+    const invert = options.floorHeatingRelayInvert === true
+
+    if (variables.sensorFailed) {
+        if (options.failureBehavior == 3) return
+        const failureOn = options.failureBehavior == 1 || options.failureBehavior == 4
+        setRelayGroupValue(relays, failureOn, source, options.debug, invert)
+        return
+    }
+
+    const targetState = getTargetState(service)
+    if (isThermostatOff(targetState)) {
+        if (variables.floorHeatingOffApplied) return
+        const offOn = options.offBehavior == 1 || options.offBehavior == 2
+        const offInvert = (options.offBehavior == 2 || options.offBehavior == 3) && invert
+        setRelayGroupValue(relays, offOn, source, options.debug, offInvert)
+        variables.floorHeatingOffApplied = true
+        return
+    }
+    variables.floorHeatingOffApplied = false
+
+    let currentState = getCurrentState(service)
+    const currentTemp = getCharValue(service, HC.CurrentTemperature)
+    if (options.emulateThermostat && currentTemp != null) {
+        // Свежая температура может прийти раньше повторного trigger термостата.
+        // Рассчитываем запрос нагрева сразу, не записывая текущий режим устройства.
+        const hysteresis = options.hysteresis != null ? options.hysteresis : 0.5
+        const nextState = decideCurrentState(service, targetState, currentTemp, hysteresis)
+        if (nextState != null) currentState = nextState
+    }
+
+    let on = false
+    if (targetState != 2 && currentState != 2) {
+        const minute = new Date().getMinutes()
+        const minutes = getFloorHeatingMinutes(options)
+        const heating = currentState == 1 && (minutes == 0 || minute < minutes)
+        const comfort = minute < getComfortFloorMinutes(options) &&
+            isComfortFloorAllowed(service, targetState, currentTemp, options)
+        on = heating || comfort
+    }
+    setRelayGroupValue(relays, on, source, options.debug, invert)
+}
+
+function isComfortFloorAllowed(service, targetState, currentTemp, options) {
+    if (targetState != 1 && targetState != 3 && targetState != -3) return false
+    let targetTemp = getTargetTemperature(service, 1)
+    if (targetState == 3 && !isHeaterCooler(service)) {
+        const heat = getCharValue(service, HC.HeatingThresholdTemperature)
+        const cool = getCharValue(service, HC.CoolingThresholdTemperature)
+        if (heat != null && cool != null) targetTemp = heat
+    }
+    if (currentTemp == null || targetTemp == null || currentTemp === "" || targetTemp === "" ||
+        !isFinite(currentTemp) || !isFinite(targetTemp)) return false
+    return Number(currentTemp) < Number(targetTemp) + getComfortFloorMaxDelta(options)
+}
+
+// Все выбранные выходы группы получают одно решение с общей инверсией.
 function setHeatingRelay(value, source, options) {
-    setRelayValue(getDevice(options, "heatingRelay"), value, source, options.debug, options.heatingRelayInvert === true)
+    setRelayGroupValue(getRelayGroup(options, "heatingRelay"), value, source, options.debug, options.heatingRelayInvert === true)
 }
 
-// Устанавливает реле охлаждения в логическое состояние value (с учётом инверсии).
 function setCoolingRelay(value, source, options) {
-    setRelayValue(getDevice(options, "coolingRelay"), value, source, options.debug, options.coolingRelayInvert === true)
+    setRelayGroupValue(getRelayGroup(options, "coolingRelay"), value, source, options.debug, options.coolingRelayInvert === true)
 }
 
-// value — логическое состояние (нужно ли «включить нагрев/охлаждение»).
-// invert=true — записать на реле инвертированное значение (нормально-замкнутая проводка).
+// Выбранные поля не зависят от текущей доступности устройств. UUID внутри группы уникальны.
+function getSelectedRelayOptions(options, name) {
+    const optionNames = []
+    const selected = []
+    for (let index = 1; index <= RELAYS_PER_GROUP; index++) {
+        const optionName = index == 1 ? name : name + index
+        const uuid = options[optionName] ? String(options[optionName]) : ""
+        if (!/^\d+\.\d+$/.test(uuid) || selected.indexOf(uuid) >= 0) continue
+        selected.push(uuid)
+        optionNames.push(optionName)
+    }
+    return optionNames
+}
+
+function getRelayGroup(options, name) {
+    const relays = []
+    getSelectedRelayOptions(options, name).forEach(function (optionName) {
+        const relay = getDevice(options, optionName)
+        if (relay) relays.push(relay)
+    })
+    return relays
+}
+
+function setRelayGroupValue(relays, value, source, debug, invert) {
+    relays.forEach(function (relay) {
+        setRelayValue(relay, value, source, debug, invert)
+    })
+}
+
+// Удалённый сервис может не отдавать даже имя или UUID. Его ошибка не блокирует группу.
+function getRelayLogName(relay) {
+    try {
+        return getDeviceName(relay)
+    } catch (e) {
+        try {
+            return String(relay.getUUID())
+        } catch (ignored) {
+            return "(имя недоступно)"
+        }
+    }
+}
+
+// value задаёт запрос нагрузки. При invert=true физический выход противоположен запросу.
 function setRelayValue(relay, value, source, debug, invert) {
     if (!relay) return
+    const relayName = getRelayLogName(relay)
 
     try {
         const onChar = relay.getCharacteristic(HC.On)
@@ -611,15 +1059,15 @@ function setRelayValue(relay, value, source, debug, invert) {
         const relayAccessory = relay.getAccessory()
         const status = relayAccessory.getService(HS.AccessoryInformation).getCharacteristic(HC.C_Online).getValue() == true
         if (!status)
-            logError(`Реле ${getDeviceName(relay)} не в сети`, source)
+            logError(`Реле ${relayName} не в сети`, source)
         const prev = onChar.getValue()
         if (prev !== physical) {
             const invertNote = invert === true ? ` (инверсия, логически ${value})` : ``
-            logDebug(`Реле ${getDeviceName(relay)}: ${prev} → ${physical}${invertNote}`, source, debug)
+            logDebug(`Реле ${relayName}: ${prev} → ${physical}${invertNote}`, source, debug)
         }
         onChar.setValue(physical)
     } catch (e) {
-        logError(`Ошибка при установке значения реле ${getDeviceName(relay)}: ${e.toString()}`, source)
+        logError(`Ошибка при установке значения реле ${relayName}: ${e.toString()}`, source)
     }
 }
 
@@ -627,7 +1075,7 @@ function updateFanSpeed(service, variables, options) {
     try {
         const fanSpeedChar = service.getCharacteristic(HC.C_FanSpeed)
         if (!fanSpeedChar) {
-            // Termостат не поддерживает C_FanSpeed — debug пропускаем (это норма)
+            // Устройство без C_FanSpeed не требует управления вентилятором.
             return
         }
 
@@ -638,9 +1086,8 @@ function updateFanSpeed(service, variables, options) {
 
         const maxSpeed = fanSpeedChar.getMaxValue()
 
-        // Если термостат выключен, устанавливаем минимальную скорость вентилятора
-        const currentStateChar = service.getCharacteristic(HC.CurrentHeatingCoolingState)
-        const currentState = currentStateChar ? currentStateChar.getValue() : 0
+        // Без запроса нагрева или охлаждения устанавливаем минимальную скорость.
+        const currentState = getCurrentState(service)
         if (currentState == 0) {
             const currentSpeed = fanSpeedChar.getValue()
             if (currentSpeed != 1) {
@@ -653,7 +1100,7 @@ function updateFanSpeed(service, variables, options) {
         }
 
         const currentTemp = service.getCharacteristic(HC.CurrentTemperature).getValue()
-        const targetTemp = service.getCharacteristic(HC.TargetTemperature).getValue()
+        const targetTemp = getTargetTemperature(service, currentState)
         const fanTempStep = options.fanTempStep || 0.5
 
         if (currentTemp == null || targetTemp == null) {
@@ -708,6 +1155,8 @@ function setValueFromSensor(sensorSource, variables, options, currentTemperature
             variables.lastTemp = sensorValue
             variables.lastUpdateTime = Date.now();
         }
+        // Сразу проверяем прогрев по свежим данным, до следующего таймера или trigger.
+        updateFloorHeating(currentTemperatureCharacteristic.getService(), variables, options)
     } catch (e) {
         logError(`Не удалось получить температуру с датчика ${options.sensor}: ${e.toString()}`, sensorSource)
     }
@@ -738,13 +1187,13 @@ function describeFailureBehavior(behavior) {
     return "отключаем термостат и реле"
 }
 
-// Применяет состояние реле по выбранному поведению при отказе датчика.
-// Целевой режим термостата НЕ трогает.
-// 0 — Отключить все: оба реле OFF (с учётом инверсии).
-// 1 — Нагрев: реле нагрева ON, охлаждения OFF (с учётом инверсии).
-// 2 — Охлаждение: реле нагрева OFF, охлаждения ON (с учётом инверсии).
-// 3 — Ничего не делать: реле не трогаем.
-// 4 — Включить все: оба реле ON (с учётом инверсии).
+// Применяет аварийные команды к основным реле, сохраняя целевой режим.
+// Реле пола управляется отдельно в updateFloorHeating.
+// 0: Отключить все: оба реле OFF (с учётом инверсии).
+// 1: Нагрев: реле нагрева ON, охлаждения OFF (с учётом инверсии).
+// 2: Охлаждение: реле нагрева OFF, охлаждения ON (с учётом инверсии).
+// 3: Ничего не делать: реле не трогаем.
+// 4: Включить все: оба реле ON (с учётом инверсии).
 function applyRelayBehavior(behavior, options, source) {
     if (behavior == 3) return
     if (behavior == 1) {
@@ -762,7 +1211,7 @@ function applyRelayBehavior(behavior, options, source) {
         setCoolingRelay(true, source, options)
         return
     }
-    // 0 — Отключить все
+    // 0: Отключить все
     setHeatingRelay(false, source, options)
     setCoolingRelay(false, source, options)
 }
@@ -775,35 +1224,35 @@ function describeOffBehavior(behavior) {
     return "отключить все реле (физически)"
 }
 
-// Применяет «Поведение при отключении термостата».
-// 0 — Отключить все реле: оба реле физически OFF (без учёта инверсии).
-// 1 — Включить все реле: оба реле физически ON (без учёта инверсии).
-// 2 — Нагрев: реле нагрева ON, охлаждения OFF (с учётом инверсии).
-// 3 — Охлаждение: реле нагрева OFF, охлаждения ON (с учётом инверсии).
+// Поведение основных реле при отключении. Пол обрабатывается в updateFloorHeating.
+// 0: Отключить все реле: оба реле физически OFF (без учёта инверсии).
+// 1: Включить все реле: оба реле физически ON (без учёта инверсии).
+// 2: Нагрев: реле нагрева ON, охлаждения OFF (с учётом инверсии).
+// 3: Охлаждение: реле нагрева OFF, охлаждения ON (с учётом инверсии).
 function applyOffBehavior(behavior, options, source) {
-    const heatingRelay = getDevice(options, "heatingRelay")
-    const coolingRelay = getDevice(options, "coolingRelay")
+    const heatingRelays = getRelayGroup(options, "heatingRelay")
+    const coolingRelays = getRelayGroup(options, "coolingRelay")
     if (behavior == 1) {
-        // Включить все реле — физически, без инверсии
-        setRelayValue(heatingRelay, true, source, options.debug, false)
-        setRelayValue(coolingRelay, true, source, options.debug, false)
+        // Включить все реле: физически, без инверсии
+        setRelayGroupValue(heatingRelays, true, source, options.debug, false)
+        setRelayGroupValue(coolingRelays, true, source, options.debug, false)
         return
     }
     if (behavior == 2) {
-        // Нагрев — логически, с учётом инверсии
+        // Нагрев: логически, с учётом инверсии
         setHeatingRelay(true, source, options)
         setCoolingRelay(false, source, options)
         return
     }
     if (behavior == 3) {
-        // Охлаждение — логически, с учётом инверсии
+        // Охлаждение: логически, с учётом инверсии
         setHeatingRelay(false, source, options)
         setCoolingRelay(true, source, options)
         return
     }
-    // 0 — Отключить все реле — физически, без инверсии
-    setRelayValue(heatingRelay, false, source, options.debug, false)
-    setRelayValue(coolingRelay, false, source, options.debug, false)
+    // 0: Отключить все реле: физически, без инверсии
+    setRelayGroupValue(heatingRelays, false, source, options.debug, false)
+    setRelayGroupValue(coolingRelays, false, source, options.debug, false)
 }
 
 // Нормализует failureTimeout: минимум 15 мин, кратность 15
@@ -814,10 +1263,10 @@ function getFailureTimeoutMinutes(options) {
     return minutes
 }
 
-// Применяет поведение при отказе датчика (значения см. опцию failureBehavior).
-// Отличается от applyRelayBehavior только режимом 0 — «Отключить все»: дополнительно
-// переводит термостат в Выключен (TargetHCState=0) как безопасное состояние.
-function applyFailureBehavior(service, options, source) {
+// Применяет failureBehavior ко всем реле. В режиме 0 также выключает термостат:
+// TargetHeatingCoolingState=0 для Thermostat, Active=0 для HeaterCooler.
+function applyFailureBehavior(service, options, source, variables) {
+    updateFloorHeating(service, variables, options)
     const behavior = options.failureBehavior
     if (behavior == 3) {
         logDebug("Отказ датчика: режим 'Ничего не делать' — состояние не меняем", source, options.debug)
@@ -826,31 +1275,35 @@ function applyFailureBehavior(service, options, source) {
 
     logDebug(`Отказ датчика: ${describeFailureBehavior(behavior)}`, source, options.debug)
 
-    // 0 — Отключить все: дополнительно переводим термостат в OFF (безопасное состояние)
+    // «Отключить все» выключает и термостат.
     if (behavior != 1 && behavior != 2 && behavior != 4) {
-        const targetChar = service ? service.getCharacteristic(HC.TargetHeatingCoolingState) : null
-        if (targetChar && targetChar.getValue() !== 0) {
-            targetChar.setValue(0)
+        const targetState = service ? getTargetState(service) : 0
+        if (targetState !== 0) {
+            // После запуска trigger мог прийти от температуры или текущего режима,
+            // поэтому пользовательский целевой режим ещё не был запомнен.
+            // Сохраняем его до сброса, иначе следующая проверка сочтёт этот Off ручным.
+            if (variables && variables.lastUserTargetState == null) {
+                variables.lastUserTargetState = targetState
+            }
+            setTargetState(service, 0)
         }
     }
 
     applyRelayBehavior(behavior, options, source)
 }
 
-// Восстановление после отказа датчика.
-// Сбрасывает флаг sensorFailed и в режиме «Отключить» возвращает Целевой режим, который пользователь
-// выбрал последним (до или во время отказа).
+// Снимает отказ датчика и после аварийного выключения возвращает пользовательский режим.
 function recoverFromSensorFailure(service, variables, options, source) {
+    if (!isCurrentScenarioInstance(service, variables)) return
     if (!variables.sensorFailed) return
     variables.sensorFailed = false
     logWarn("Датчик температуры восстановлен. Управление реле возвращено в обычный режим.", source)
 
-    // В режиме «Отключить» сценарий ранее сбросил TargetHCState в 0 — восстанавливаем сохранённый.
+    // Возвращаем сохранённый режим после аварийного выключения.
     if (options.failureBehavior == 0 && variables.lastUserTargetState != null) {
-        const targetChar = service ? service.getCharacteristic(HC.TargetHeatingCoolingState) : null
-        if (targetChar && targetChar.getValue() !== variables.lastUserTargetState) {
+        if (service && getTargetState(service) !== variables.lastUserTargetState) {
             logWarn(`Восстанавливаем Целевой режим: ${variables.lastUserTargetState}`, source)
-            targetChar.setValue(variables.lastUserTargetState)
+            setTargetState(service, variables.lastUserTargetState)
         }
     }
 
@@ -866,10 +1319,10 @@ function checkSensorFailure(service, variables, options) {
     try {
         if (!options.sensor || options.sensor === '') return
         if (!service) return
+        if (!isCurrentScenarioInstance(service, variables)) return
         const sensorChar = service.getCharacteristic(HC.CurrentTemperature)
 
-        // Термостат выключен пользователем — отказ датчика не отслеживаем: не уведомляем
-        // и реле не трогаем. Если ранее был зафиксирован отказ — тихо снимаем флаг.
+        // Пользовательское выключение снимает отказ без аварийных команд и уведомлений.
         if (isThermostatOffByUser(service, variables)) {
             if (variables.sensorFailed) {
                 variables.sensorFailed = false
@@ -880,7 +1333,7 @@ function checkSensorFailure(service, variables, options) {
 
         const timeoutMs = getFailureTimeoutMinutes(options) * 60 * 1000
         if (!variables.lastUpdateTime) {
-            // Если ни одного обновления не было — отсчитываем от запуска
+            // Если ни одного обновления не было: отсчитываем от запуска
             variables.lastUpdateTime = Date.now()
             logDebug("Проверка датчика: lastUpdateTime неизвестно, инициализируем", sensorChar, options.debug)
             return
@@ -900,7 +1353,7 @@ function checkSensorFailure(service, variables, options) {
             const behaviorText = describeFailureBehavior(options.failureBehavior)
             logError(`Нет показаний от датчика температуры (${sensorName}) уже ${elapsedMin} мин. Отказ датчика: ${behaviorText}`, sensorChar)
         }
-        applyFailureBehavior(service, options, sensorChar)
+        applyFailureBehavior(service, options, sensorChar, variables)
     } catch (e) {
         logError("Ошибка проверки отказа датчика: " + e.toString())
     }
@@ -911,6 +1364,10 @@ function startFailureCheckCron(service, variables, options) {
     if (variables.failureCheckTask) return
     logDebug(`Создаём cron 'каждые 15 мин' для проверки отказа датчика (timeout ${getFailureTimeoutMinutes(options)} мин)`, service.getCharacteristic(HC.CurrentTemperature), options.debug)
     variables.failureCheckTask = Cron.schedule("0 */15 * * * *", function () {
+        if (!isCurrentScenarioInstance(service, variables)) {
+            variables.failureCheckTask.clear()
+            return
+        }
         checkSensorFailure(service, variables, options)
     })
 }
@@ -949,8 +1406,7 @@ function logWarn(text, source) {
 function logError(text, source) {
     console.error(getLogText(text, source));
 }
-// Отладочный лог. Пишет только если options.debug=true (передаётся третьим аргументом).
-// Используем console.info (а не console.log) — в Sprut.Hub это уровень "Информация".
+// debug передаётся третьим аргументом. console.info соответствует уровню «Информация».
 function logDebug(text, source, debug) {
     if (!debug) return
     console.info(getLogText(text, source));
@@ -993,6 +1449,8 @@ function getServicesByServiceAndCharacteristicType(serviceTypes, characteristicT
 
 // Минимальный шаг времени до отказа датчика (минуты). См. опцию failureTimeout.
 const FAILURE_TIMEOUT_STEP_MIN = 15
+const DEFAULT_FLOOR_COMFORT_MAX_DELTA = 3
+const RELAYS_PER_GROUP = 5
 // Константа для отладки
 const DEBUG_TITLE = "Виртуальный термостат: ";
 

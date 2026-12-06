@@ -1,10 +1,27 @@
 {
   "name": "Виртуальный термостат — спальня",
-  "description": "Спальня с термостатом, датчиком температуры и двумя реле (нагрев/охлаждение). Логика сценария висит на сервисе Thermostat.",
+  "description": "Спальня с термостатом, датчиком температуры и пятью реле в каждой группе (нагрев, охлаждение, тёплый пол). Логика сценария висит на сервисе Thermostat.",
   "options": {
     "sensor": "",
     "heatingRelay": "",
+    "heatingRelay2": "",
+    "heatingRelay3": "",
+    "heatingRelay4": "",
+    "heatingRelay5": "",
+    "floorHeatingRelay": "",
+    "floorHeatingRelay2": "",
+    "floorHeatingRelay3": "",
+    "floorHeatingRelay4": "",
+    "floorHeatingRelay5": "",
+    "floorHeatingRelayInvert": false,
+    "floorHeatingMode": 0,
+    "comfortFloor": 0,
+    "comfortFloorMaxDelta": 3,
     "coolingRelay": "",
+    "coolingRelay2": "",
+    "coolingRelay3": "",
+    "coolingRelay4": "",
+    "coolingRelay5": "",
     "heatingRelayInvert": false,
     "coolingRelayInvert": false,
     "fanTempStep": 0.5,
@@ -68,8 +85,164 @@
       ]
     },
     {
+      "id": 104,
+      "name": "Реле тёплого пола",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
       "id": 103,
       "name": "Реле охлаждения",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
+      "id": 112,
+      "name": "Реле нагрева 2",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
+      "id": 113,
+      "name": "Реле нагрева 3",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
+      "id": 114,
+      "name": "Реле нагрева 4",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
+      "id": 115,
+      "name": "Реле нагрева 5",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
+      "id": 122,
+      "name": "Реле охлаждения 2",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
+      "id": 123,
+      "name": "Реле охлаждения 3",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
+      "id": 124,
+      "name": "Реле охлаждения 4",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
+      "id": 125,
+      "name": "Реле охлаждения 5",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
+      "id": 132,
+      "name": "Реле тёплого пола 2",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
+      "id": 133,
+      "name": "Реле тёплого пола 3",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
+      "id": 134,
+      "name": "Реле тёплого пола 4",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        { "type": "Switch", "characteristics": [{ "type": "On", "value": false }] }
+      ]
+    },
+    {
+      "id": 135,
+      "name": "Реле тёплого пола 5",
       "room": "Спальня",
       "services": [
         {

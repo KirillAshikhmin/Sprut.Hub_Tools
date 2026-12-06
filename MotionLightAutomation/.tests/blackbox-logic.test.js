@@ -127,9 +127,9 @@ describe('Метаданные сценария (info-контракт, §1/§3.
     expect(scenario.info().onStart).toBe(true);
   });
 
-  it('version === "1.2" и author === "@BOOMikru"', ({ scenario }) => {
+  it('version === "1.3" и author === "@BOOMikru"', ({ scenario }) => {
     const info = scenario.info();
-    expect(info.version).toBe('1.2');
+    expect(info.version).toBe('1.3');
     expect(info.author).toBe('@BOOMikru');
   });
 
@@ -1900,5 +1900,248 @@ describe('§5 Переменные состояния — публичный к�
     expect(() => boot(scenario, lampChar, vars, options)).not.toThrow();
     motion.char(HS.MotionSensor, HC.MotionDetected).setValue(true);
     expect(lampChar.getValue()).toBe(true);
+  });
+});
+
+// ============================================================================
+// Версия 1.3
+
+// Стартовый вызов с реальным контекстом хаба (запуск / сохранение сценария).
+const START_CONTEXT = 'LOGIC[Logic/3/1.13/] <- C[1.13.15 Lightbulb.On] <- HUB[OnStart] <- 1_1720000000';
+
+function startScenario(scenario, lampChar, vars, options) {
+  scenario.run({ source: lampChar, value: lampChar.getValue(), variables: vars, options, context: START_CONTEXT });
+}
+
+describe('§5.1 Стартовый вызов — не действие пользователя', () => {
+  it('свет выключен, датчик активен, noAutoOnAfterManualOff=true: блокировка НЕ ставится — следующее событие активности включает свет', ({ hub, scenario }) => {
+    const lamp = addLamp(hub, { on: false });
+    const m1 = addMotion(hub, 2, true);
+    const m2 = addMotion(hub, 3, false);
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    startScenario(scenario, lampChar, {}, baseOptions({
+      motion1: m1.getService(HS.MotionSensor).getUUID(),
+      motion2: m2.getService(HS.MotionSensor).getUUID(),
+      noAutoOnAfterManualOff: true,
+    }));
+    expect(lampChar.getValue()).toBe(false);
+    m2.char(HS.MotionSensor, HC.MotionDetected).setValue(true);
+    expect(lampChar.getValue()).toBe(true);
+  });
+
+  it('свет уже горит, noAutoOffWhenManualOn=true, датчики неактивны: удержание НЕ активируется, свет гаснет через offDelaySeconds', ({ hub, scenario, time }) => {
+    const lamp = addLamp(hub, { on: true });
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    const vars = {};
+    startScenario(scenario, lampChar, vars, baseOptions({ noAutoOffWhenManualOn: true }));
+    expect(vars.manualHold).toBe(false);
+    time.advance(29000);
+    expect(lampChar.getValue()).toBe(true);
+    time.advance(2000);
+    expect(lampChar.getValue()).toBe(false);
+  });
+
+  it('свет уже горит, датчик активен: старт свет не гасит, гаснет после спада активности', ({ hub, scenario, time }) => {
+    const lamp = addLamp(hub, { on: true });
+    const motion = addMotion(hub, 2, true);
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    startScenario(scenario, lampChar, {}, baseOptions({ motion1: motion.getService(HS.MotionSensor).getUUID() }));
+    time.advance(60000);
+    expect(lampChar.getValue()).toBe(true);
+    motion.char(HS.MotionSensor, HC.MotionDetected).setValue(false);
+    time.advance(31000);
+    expect(lampChar.getValue()).toBe(false);
+  });
+
+  it('ручной Switch уже в On на старте: удерживает горящий свет', ({ hub, scenario, time }) => {
+    const lamp = addLamp(hub, { on: true });
+    const sw = addSwitch(hub, 2, true);
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    startScenario(scenario, lampChar, {}, baseOptions({ manualControl1: sw.getService(HS.Switch).getUUID() }));
+    time.advance(120000);
+    expect(lampChar.getValue()).toBe(true);
+  });
+
+  it('повторный стартовый вызов на живом экземпляре не ставит блокировку и не снимает удержание', ({ hub, scenario }) => {
+    const lamp = addLamp(hub, { on: false });
+    const m1 = addMotion(hub, 2, false);
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    const vars = {};
+    const options = baseOptions({
+      motion1: m1.getService(HS.MotionSensor).getUUID(),
+      noAutoOnAfterManualOff: true,
+      noAutoOffWhenManualOn: true,
+    });
+    startScenario(scenario, lampChar, vars, options);
+    externalSet(scenario, lampChar, vars, options, true);
+    expect(vars.manualHold).toBe(true);
+    startScenario(scenario, lampChar, vars, options);
+    expect(vars.manualHold).toBe(true);
+    expect(vars.manualOffLock).toBe(false);
+  });
+
+  it('после старта внешнее включение при noAutoOffWhenManualOn=true активирует удержание как обычно', ({ hub, scenario, time }) => {
+    const lamp = addLamp(hub, { on: false });
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    const vars = {};
+    const options = baseOptions({ noAutoOffWhenManualOn: true });
+    startScenario(scenario, lampChar, vars, options);
+    externalSet(scenario, lampChar, vars, options, true);
+    expect(vars.manualHold).toBe(true);
+    time.advance(60000);
+    expect(lampChar.getValue()).toBe(true);
+  });
+});
+
+describe('§5.2 Смена опций на живом экземпляре и пересохранение', () => {
+  // Смена опций: те же variables, очередной trigger получает ДРУГОЙ объект options.
+  function applyNewOptions(scenario, lampChar, vars, options) {
+    scenario.run({ source: lampChar, value: lampChar.getValue(), variables: vars, options, context: '' });
+  }
+
+  it('gateBlocksManualInputs включили после старта: кнопка больше не включает свет', ({ hub, scenario }) => {
+    const lamp = addLamp(hub, { on: false });
+    const gate = addSwitch(hub, 90, false);
+    const btn = addButton(hub, 2);
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    const common = {
+      manualControl1: btn.getService(HS.StatelessProgrammableSwitch).getUUID(),
+      gateAutoSwitch: gate.getService(HS.Switch).getUUID(),
+    };
+    const vars = {};
+    startScenario(scenario, lampChar, vars, baseOptions(common));
+    const changed = baseOptions(common);
+    changed.gateBlocksManualInputs = true;
+    applyNewOptions(scenario, lampChar, vars, changed);
+    btn.char(HS.StatelessProgrammableSwitch, HC.ProgrammableSwitchEvent).setValue(0);
+    expect(lampChar.getValue()).toBe(false);
+  });
+
+  it('gateBlocksManualInputs выключили после старта: кнопка снова включает свет', ({ hub, scenario }) => {
+    const lamp = addLamp(hub, { on: false });
+    const gate = addSwitch(hub, 90, false);
+    const btn = addButton(hub, 2);
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    const common = {
+      manualControl1: btn.getService(HS.StatelessProgrammableSwitch).getUUID(),
+      gateAutoSwitch: gate.getService(HS.Switch).getUUID(),
+    };
+    const vars = {};
+    const blocked = baseOptions(common);
+    blocked.gateBlocksManualInputs = true;
+    startScenario(scenario, lampChar, vars, blocked);
+    applyNewOptions(scenario, lampChar, vars, baseOptions(common));
+    btn.char(HS.StatelessProgrammableSwitch, HC.ProgrammableSwitchEvent).setValue(0);
+    expect(lampChar.getValue()).toBe(true);
+  });
+
+  it('датчик добавили в опции после старта: он начинает включать свет', ({ hub, scenario }) => {
+    const lamp = addLamp(hub, { on: false });
+    const motion = addMotion(hub, 2, false);
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    const vars = {};
+    startScenario(scenario, lampChar, vars, baseOptions());
+    applyNewOptions(scenario, lampChar, vars, baseOptions({ motion1: motion.getService(HS.MotionSensor).getUUID() }));
+    motion.char(HS.MotionSensor, HC.MotionDetected).setValue(true);
+    expect(lampChar.getValue()).toBe(true);
+  });
+
+  it('offDelaySeconds изменили после старта: следующий отсчёт идёт по новой задержке', ({ hub, scenario, time }) => {
+    const lamp = addLamp(hub, { on: false });
+    const motion = addMotion(hub, 2, false);
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    const motionUuid = motion.getService(HS.MotionSensor).getUUID();
+    const vars = {};
+    startScenario(scenario, lampChar, vars, baseOptions({ motion1: motionUuid, offDelaySeconds: 30 }));
+    applyNewOptions(scenario, lampChar, vars, baseOptions({ motion1: motionUuid, offDelaySeconds: 300 }));
+    motion.char(HS.MotionSensor, HC.MotionDetected).setValue(true);
+    motion.char(HS.MotionSensor, HC.MotionDetected).setValue(false);
+    time.advance(31000);
+    expect(lampChar.getValue()).toBe(true);
+    time.advance(270000);
+    expect(lampChar.getValue()).toBe(false);
+  });
+
+  it('debug включили после старта: события датчиков начинают писать в лог', ({ hub, scenario, logs }) => {
+    const lamp = addLamp(hub, { on: false });
+    const motion = addMotion(hub, 2, false);
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    const motionUuid = motion.getService(HS.MotionSensor).getUUID();
+    const vars = {};
+    startScenario(scenario, lampChar, vars, baseOptions({ motion1: motionUuid }));
+    applyNewOptions(scenario, lampChar, vars, baseOptions({ motion1: motionUuid, debug: true }));
+    const before = logs.all().length;
+    motion.char(HS.MotionSensor, HC.MotionDetected).setValue(true);
+    expect(logs.all().length).toBeGreaterThan(before);
+  });
+
+  it('пересохранение: таймер выключения прошлого экземпляра свет не гасит', ({ hub, scenario, time }) => {
+    const lamp = addLamp(hub, { on: false });
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    const oldVars = {};
+    const oldOptions = baseOptions({ offDelaySeconds: 30 });
+    startScenario(scenario, lampChar, oldVars, oldOptions);
+    externalSet(scenario, lampChar, oldVars, oldOptions, true); // взведён таймер на 30 с
+    time.advance(10000);
+    startScenario(scenario, lampChar, {}, baseOptions({ offDelaySeconds: 300 })); // пересохранили
+    time.advance(60000);
+    expect(lampChar.getValue()).toBe(true);
+    time.advance(250000);
+    expect(lampChar.getValue()).toBe(false);
+  });
+});
+
+describe('§4.6.1 / §8 Удержание даёт только принятое включение ручного Switch', () => {
+  function setup(hub, gateOn) {
+    const lamp = addLamp(hub, { on: false });
+    const gate = addSwitch(hub, 90, gateOn);
+    const sw = addSwitch(hub, 2, false);
+    const lampChar = lamp.char(HS.Lightbulb, HC.On);
+    const options = baseOptions({
+      manualControl1: sw.getService(HS.Switch).getUUID(),
+      gateAutoSwitch: gate.getService(HS.Switch).getUUID(),
+      gateBlocksManualInputs: true,
+    });
+    return { lampChar, options, gateChar: gate.char(HS.Switch, HC.On), swChar: sw.char(HS.Switch, HC.On), vars: {} };
+  }
+
+  it('Switch включён во время запрета: свет, включённый извне, гаснет по обычному таймеру', ({ hub, scenario, time }) => {
+    const c = setup(hub, false);
+    startScenario(scenario, c.lampChar, c.vars, c.options);
+    c.swChar.setValue(true);
+    expect(c.lampChar.getValue()).toBe(false);
+    externalSet(scenario, c.lampChar, c.vars, c.options, true);
+    time.advance(31000);
+    expect(c.lampChar.getValue()).toBe(false);
+  });
+
+  it('Switch включён во время запрета: не удерживает свет и после снятия запрета', ({ hub, scenario, time }) => {
+    const c = setup(hub, false);
+    startScenario(scenario, c.lampChar, c.vars, c.options);
+    c.swChar.setValue(true);
+    c.gateChar.setValue(true);
+    expect(c.lampChar.getValue()).toBe(false);
+    externalSet(scenario, c.lampChar, c.vars, c.options, true);
+    time.advance(31000);
+    expect(c.lampChar.getValue()).toBe(false);
+  });
+
+  it('Switch включён ДО запрета: продолжает удерживать свет во время запрета', ({ hub, scenario, time }) => {
+    const c = setup(hub, true);
+    startScenario(scenario, c.lampChar, c.vars, c.options);
+    c.swChar.setValue(true);
+    expect(c.lampChar.getValue()).toBe(true);
+    c.gateChar.setValue(false);
+    time.advance(120000);
+    expect(c.lampChar.getValue()).toBe(true);
+  });
+
+  it('Switch в On на старте под запретом: свет не удерживает', ({ hub, scenario, time }) => {
+    const c = setup(hub, false);
+    c.swChar.setValueSilent(true);
+    c.lampChar.setValueSilent(true);
+    startScenario(scenario, c.lampChar, c.vars, c.options);
+    time.advance(31000);
+    expect(c.lampChar.getValue()).toBe(false);
   });
 });

@@ -484,6 +484,8 @@ describe('README §"Ручной режим (manualHold) для кнопок и 
       manualHoldSafetyOffDelayMinutes: 1,
     });
 
+    // Первый вызов — старт (не действие пользователя), внешнее включение идёт следом.
+    externalTriggerLampOn(scenario, lampOn, false, vars, options);
     externalTriggerLampOn(scenario, lampOn, true, vars, options);
     expect(lampOn.getValue()).toBe(true);
     expect(vars.manualHold).toBe(true);
@@ -504,6 +506,7 @@ describe('README §"Ручной режим (manualHold) для кнопок и 
       manualHoldSafetyOffDelayMinutes: 1,
     });
 
+    externalTriggerLampOn(scenario, lampOn, false, vars, options);
     externalTriggerLampOn(scenario, lampOn, true, vars, options);
     time.advance('59s');
     expect(lampOn.getValue()).toBe(true);

@@ -1,0 +1,10 @@
+{
+  "files": [
+    {
+      "source": "source/DayNight.js",
+      "type": "LOGIC",
+      "json": "DayNight.json",
+      "primary": true
+    }
+  ]
+}

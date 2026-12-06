@@ -1,0 +1,55 @@
+{
+  "name": "День-Ночь — гостиная",
+  "description": "Гостиная с управляемым выключателем «Свет» и выключателем «Разрешение» для проверки разрешения автоматики. Логика сценария висит на сервисе Switch «Свет».",
+  "options": {
+    "latitude": 55.7558,
+    "longitude": 37.6173,
+    "elevation": 156,
+    "sunriseOffset": 0,
+    "sunsetOffset": 0,
+    "useCivilTwilight": false,
+    "fixedOnTime": "",
+    "fixedOffTime": "",
+    "allowManualControl": false,
+    "changeServiceName": false,
+    "gateAutoSwitch": "",
+    "gateBehavior": "dayOn-blockOff"
+  },
+  "variables": {},
+  "rooms": [{ "name": "Гостиная" }],
+  "accessories": [
+    {
+      "id": 100,
+      "name": "Свет",
+      "room": "Гостиная",
+      "target": true,
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        {
+          "type": "Switch",
+          "name": "Свет",
+          "characteristics": [{ "type": "On", "value": false }]
+        }
+      ]
+    },
+    {
+      "id": 101,
+      "name": "Разрешение",
+      "room": "Гостиная",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        {
+          "type": "Switch",
+          "name": "Разрешение",
+          "characteristics": [{ "type": "On", "value": true }]
+        }
+      ]
+    }
+  ]
+}

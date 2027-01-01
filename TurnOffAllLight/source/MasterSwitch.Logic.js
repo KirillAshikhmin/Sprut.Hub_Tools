@@ -5,8 +5,8 @@ let scenarioName = {
 };
 
 let scenarioDescription = {
-  ru: "Подключает мастер-выключатель к кнопке, выключателю, датчику, счётчику импульсов или охране. Сначала установите глобальный сценарий MasterSwitch.json версии 2.1. «Не дома» выключает устройства, «Дома» и «Снято с охраны» отменяют ожидание и при включённом возврате восстанавливают прежние значения.",
-  en: "Connect a button, switch, sensor, pulse meter or security system to the master switch. Install MasterSwitch.json v2.1 first. Away turns devices off. Home and Disarmed cancel pending actions and optionally restore prior values."
+  ru: "Подключает мастер-выключатель к кнопке, выключателю, датчику, счётчику импульсов или охране. Сначала установите глобальный сценарий MasterSwitch.json версии 2.0. «Не дома» выключает устройства, «Дома» и «Снято с охраны» отменяют ожидание и при включённом возврате восстанавливают прежние значения.",
+  en: "Connect a button, switch, sensor, pulse meter or security system to the master switch. Install MasterSwitch.json v2.0 first. Away turns devices off. Home and Disarmed cancel pending actions and optionally restore prior values."
 };
 
 /*
@@ -18,7 +18,7 @@ let scenarioDescription = {
 info = {
   name: scenarioName.ru, // Название сценария
   description: scenarioDescription.ru, // Описание функционала сценария
-  version: "2.1", // Номер версии сценария
+  version: "2.0", // Номер версии сценария
   author: "@BOOMikru", // Автор сценария
   onStart: false, // Не запускать при старте хаба
   sourceServices: [HS.Switch, HS.StatelessProgrammableSwitch, HS.C_PulseMeter, HS.ContactSensor, HS.SecuritySystem], // Список устройств, на изменение характеристик которых будет реагировать сценарий
@@ -253,7 +253,7 @@ function trigger(source, value, variables, options, context) {
   // Версия 1.0 воспринимает даже forceCancel как обычную команду выключения.
   if (typeof global.masterSwitch !== "function" || typeof global.masterSwitchStatus !== "function" ||
       typeof global.masterSwitchCancel !== "function") {
-    console.error("Мастер-выключатель. Установите глобальный сценарий MasterSwitch.json версии 2.1");
+    console.error("Мастер-выключатель. Установите глобальный сценарий MasterSwitch.json версии 2.0");
     return;
   }
 

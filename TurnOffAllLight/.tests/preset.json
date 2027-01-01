@@ -1,0 +1,110 @@
+{
+  "name": "Мастер-выключатель — выключение всего света",
+  "description": "Включите мастер-выключатель в прихожей. Погаснут три лампы в разных комнатах. Для проверки возврата включите эту опцию и повторите команду в пределах выбранного времени.",
+  "options": {
+    "singlePress": false,
+    "doublePress": false,
+    "longPress": false,
+    "lightbulbs": true,
+    "switches": true,
+    "outlets": false,
+    "hidden": false,
+    "confirmTurnOff": false,
+    "turnOffDelay": 0,
+    "turnBackOn": false,
+    "turnBackOnTime": 5,
+    "roomName": "",
+    "excludeRoomsNames": "",
+    "excludeAccessoriesId": "",
+    "additionalDevices": "",
+    "interval": 0,
+    "turnOffOrder": "",
+    "verifyTurnOff": true,
+    "delayedDevices": "",
+    "delayedTurnOffTime": 0,
+    "debug": true
+  },
+  "variables": {},
+  "rooms": [
+    { "name": "Прихожая" },
+    { "name": "Гостиная" },
+    { "name": "Кухня" },
+    { "name": "Спальня" }
+  ],
+  "accessories": [
+    {
+      "id": 100,
+      "name": "Мастер-выключатель",
+      "room": "Прихожая",
+      "target": true,
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        {
+          "type": "Switch",
+          "name": "Мастер-выключатель",
+          "characteristics": [{ "type": "On", "value": false }]
+        }
+      ]
+    },
+    {
+      "id": 101,
+      "name": "Лампа в гостиной",
+      "room": "Гостиная",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        {
+          "type": "Lightbulb",
+          "name": "Лампа в гостиной",
+          "characteristics": [
+            { "type": "On", "value": true },
+            { "type": "Brightness", "value": 80 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "name": "Лампа в кухне",
+      "room": "Кухня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        {
+          "type": "Lightbulb",
+          "name": "Лампа в кухне",
+          "characteristics": [
+            { "type": "On", "value": true },
+            { "type": "Brightness", "value": 100 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 103,
+      "name": "Лампа в спальне",
+      "room": "Спальня",
+      "services": [
+        {
+          "type": "AccessoryInformation",
+          "characteristics": [{ "type": "C_Online", "value": true }]
+        },
+        {
+          "type": "Lightbulb",
+          "name": "Лампа в спальне",
+          "characteristics": [
+            { "type": "On", "value": true },
+            { "type": "Brightness", "value": 50 }
+          ]
+        }
+      ]
+    }
+  ]
+}

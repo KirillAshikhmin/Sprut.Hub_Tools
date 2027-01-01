@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "source": "source/MasterSwitch.js",
+      "type": "GLOBAL",
+      "json": "MasterSwitch.json",
+      "name": "Мастер-Выключатель. Глобальный",
+      "desc": "Мастер-выключатель 2.1. Работает самостоятельно. Вызовите global.masterSwitch() для всего дома или global.masterSwitch({ rooms: \"Кухня\" }) для одной комнаты. По умолчанию выключает лампы и выключатели. Отмена через global.masterSwitchCancel(), возврат при turnBackOn через global.masterSwitchTurnBackOn(). Для настройки кнопки через интерфейс можно дополнительно установить MasterSwitch.Logic.json."
+    },
+    {
+      "source": "source/MasterSwitch.Logic.js",
+      "type": "LOGIC",
+      "json": "MasterSwitch.Logic.json",
+      "primary": true
+    }
+  ],
+  "archive": true
+}

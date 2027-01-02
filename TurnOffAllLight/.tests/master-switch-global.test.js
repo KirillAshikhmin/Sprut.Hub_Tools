@@ -211,6 +211,38 @@ describe('Базовое выключение', () => {
   });
 });
 
+describe('Массивы из другого сценария Nashorn', () => {
+  // В чужом контексте доступны длина и индексы, а итератор недоступен даже после slice().
+  class ForeignArray extends Array {}
+  ForeignArray.prototype[Symbol.iterator] = undefined;
+
+  it('пустые списки комнат из логики выключают свет во всём доме', ({ hub, scenario }) => {
+    const lamp = makeLightbulb(hub, 1, 'Кухня');
+    scenario.call('masterSwitch', [{ rooms: new ForeignArray(), excludeRooms: new ForeignArray() }]);
+    expect(onValue(lamp, HS.Lightbulb)).toBe(false);
+  });
+
+  it('сохраняет выбор комнат, исключение канала и задержку явно добавленной лампы', ({ hub, scenario, time }) => {
+    const relay = makeDualRelay(hub, 3, 'Кухня');
+    const hall = makeLightbulb(hub, 4, 'Коридор');
+    const extra = makeLightbulb(hub, 5, 'Спальня');
+    scenario.call('masterSwitch', [{
+      rooms: ForeignArray.of('Кухня', 'Коридор'),
+      excludeRooms: ForeignArray.of('Коридор'),
+      excludeAccessories: ForeignArray.of('3.31'),
+      additionalDevices: ForeignArray.of('5'),
+      delayedDevices: ForeignArray.of('5.50'),
+      delayedTurnOffTime: 1000,
+    }]);
+    expect(relay.getService(31).getCharacteristic(HC.On).getValue()).toBe(true);
+    expect(relay.getService(32).getCharacteristic(HC.On).getValue()).toBe(false);
+    expect(onValue(hall, HS.Lightbulb)).toBe(true);
+    expect(onValue(extra, HS.Lightbulb)).toBe(true);
+    time.tick(1000);
+    expect(onValue(extra, HS.Lightbulb)).toBe(false);
+  });
+});
+
 // --- Исключения устройств (бывший встроенный тест 3 + регрессия бага) -----------
 
 describe('Исключения устройств (excludeAccessories)', () => {

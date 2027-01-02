@@ -90,8 +90,12 @@ function masterSwitchFunctionsFactory() {
     }
 
     function getArrayFromValue(value, type) {
-        if (Array.isArray(value)) return value.slice();
-        return typeof value === type ? [value] : [];
+        if (!Array.isArray(value)) return typeof value === type ? [value] : [];
+        // В Nashorn slice() оставляет массив в контексте вызывающего сценария.
+        // Для Set и for...of нужна локальная копия значений по индексам.
+        const items = [];
+        for (let i = 0; i < value.length; i++) items.push(value[i]);
+        return items;
     }
 
     function idList(value) {

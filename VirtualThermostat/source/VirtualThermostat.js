@@ -10,7 +10,7 @@ let scenarioDescription = {
 info = {
     name: "🌡️ Виртуальный термостат",
     description: scenarioDescription.ru,
-    version: "4.2",
+    version: "4.0",
     author: "@BOOMikru",
     onStart: true,
 

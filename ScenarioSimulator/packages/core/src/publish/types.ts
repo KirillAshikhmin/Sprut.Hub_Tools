@@ -51,7 +51,7 @@ export interface ScenarioTemplateJson {
   name: string;
   desc: string;
   active: boolean;
-  onStart?: boolean; // не задаётся для GLOBAL
+  onStart?: boolean; // при экспорте GLOBAL всегда true, в старых JSON может отсутствовать
   sync: boolean;
   data: string;
   type: ScenarioType;

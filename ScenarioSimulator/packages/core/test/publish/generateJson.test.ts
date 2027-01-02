@@ -18,11 +18,23 @@ describe("buildScenarioJson", () => {
     expect(tpl.onStart).toBe(false);
   });
 
-  test("GLOBAL: onStart не эмитится, name из манифеста", () => {
+  test("GLOBAL: при сборке с нуля onStart всегда true, name из манифеста", () => {
     const tpl = buildScenarioJson({ type: "GLOBAL", source: "g", info: {}, manifestFile: { source: "s", name: "Циркадное. Глобальный" }, folderName: "Circ" });
     expect(tpl.name).toBe("Циркадное. Глобальный");
-    expect("onStart" in tpl).toBe(false);
+    expect(tpl.onStart).toBe(true);
     expect(tpl.type).toBe("GLOBAL");
+  });
+
+  test("GLOBAL: onStart нельзя отключить через старый JSON, манифест или info", () => {
+    const manifestFile = { source: "source/Global.js", onStart: false };
+    const tpl = buildScenarioJson({
+      type: "GLOBAL", source: "g", folderName: "Test", manifestFile,
+      info: { onStart: false },
+      existingJson: { type: "GLOBAL", name: "G", desc: "", active: false, onStart: false, sync: true, data: "old" },
+    });
+    expect(tpl.onStart).toBe(true);
+    expect(tpl.active).toBe(false);
+    expect(tpl.sync).toBe(true);
   });
 
   test("GLOBAL: name из существующего JSON, затем имя папки", () => {
@@ -61,8 +73,10 @@ describe("serializeScenarioJson", () => {
     expect(idx("data")).toBeLessThan(idx("type"));
   });
 
-  test("GLOBAL: ключа onStart нет", () => {
-    const out = serializeScenarioJson({ name: "N", desc: "", active: true, sync: false, data: "x", type: "GLOBAL" });
-    expect(out.includes('"onStart"')).toBe(false);
+  test("GLOBAL: сериализация всегда пишет onStart со значением true", () => {
+    for (const onStart of [undefined, false, true]) {
+      const out = serializeScenarioJson({ name: "N", desc: "", active: true, onStart, sync: false, data: "x", type: "GLOBAL" });
+      expect(JSON.parse(out).scenarioTemplate.onStart).toBe(true);
+    }
   });
 });

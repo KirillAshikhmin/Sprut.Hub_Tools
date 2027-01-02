@@ -29,3 +29,9 @@ global.switchCallbackControlBroadcast("toggle");
 // задать явное состояние
 global.switchCallbackControlFire("12.3", "set", { on: false });
 ```
+
+## История изменений
+
+### 1.0
+
+- В глобальный шаблон добавлено обязательное поле `"onStart": true` для инициализации реестра обработчиков при запуске.

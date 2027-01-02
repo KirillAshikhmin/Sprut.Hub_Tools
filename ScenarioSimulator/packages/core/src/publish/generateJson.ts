@@ -25,32 +25,20 @@ export function buildScenarioJson(input: BuildJsonInput): ScenarioTemplateJson {
   const active = firstDefined(isLogic ? info.active : undefined, mf.active, ex?.active, true) as boolean;
   const sync = firstDefined(isLogic ? info.sync : undefined, mf.sync, ex?.sync, false) as boolean;
 
-  const tpl: ScenarioTemplateJson = { name, desc, active, sync, data: source, type };
-
-  if (isLogic) {
-    // onStart по умолчанию true (Global Constraints)
-    tpl.onStart = firstDefined(info.onStart, ex?.onStart, true) as boolean;
-  }
-  // порядок ключей выставит сериализатор
-  return orderKeys(tpl);
+  const onStart = isLogic ? info.onStart ?? ex?.onStart ?? true : undefined;
+  return normalizeTemplate({ name, desc, active, onStart, sync, data: source, type });
 }
 
-function orderKeys(t: ScenarioTemplateJson): ScenarioTemplateJson {
-  const ordered: ScenarioTemplateJson = {
-    name: t.name,
-    desc: t.desc,
-    active: t.active,
-  } as ScenarioTemplateJson;
-  if (t.onStart !== undefined) ordered.onStart = t.onStart;
-  ordered.sync = t.sync;
-  ordered.data = t.data;
-  ordered.type = t.type;
-  return ordered;
+/** Порядок полей экспорта и обязательный автозапуск GLOBAL, в том числе для старых JSON. */
+function normalizeTemplate(t: ScenarioTemplateJson): ScenarioTemplateJson {
+  const { name, desc, active, sync, data, type } = t;
+  const onStart = type === "GLOBAL" ? true : t.onStart;
+  return { name, desc, active, ...(onStart === undefined ? {} : { onStart }), sync, data, type };
 }
 
-/** Сериализация с обёрткой и отступом 2. Порядок ключей задан в orderKeys. */
+/** Сериализация с обёрткой и отступом 2. */
 export function serializeScenarioJson(tpl: ScenarioTemplateJson): string {
-  return JSON.stringify({ scenarioTemplate: tpl }, null, 2) + "\n";
+  return JSON.stringify({ scenarioTemplate: normalizeTemplate(tpl) }, null, 2) + "\n";
 }
 
 function firstDefined(...vals: unknown[]): unknown {

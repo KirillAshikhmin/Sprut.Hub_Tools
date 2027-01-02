@@ -492,7 +492,8 @@ bun run cli publish VirtualThermostat --root ..
 - **Тип** определяется по содержимому: `info` + `trigger`/`compute` → LOGIC; `update()` без `info` → TEMPLATE; иначе GLOBAL.
 - **Имя выходного JSON** (`json`) по умолчанию `<Имя папки>.json`; для многофайловых пакетов указывается явно.
 - **Версия для changelog** — из `info.version` логического файла (при нескольких — из помеченного `primary`; при разных версиях без `primary` — ошибка); `publish.json`→`version` — запасной вариант для чисто глобальных папок.
-- Для GLOBAL/TEMPLATE `name`/`desc` берутся из манифеста → существующего JSON → имени папки; `onStart` у них не эмитится. Для LOGIC `active`/`sync` при отсутствии в `info` сохраняются из существующего JSON (состояние деплоя).
+- Для GLOBAL/TEMPLATE `name`/`desc` берутся из манифеста → существующего JSON → имени папки. Для LOGIC `active`/`sync` при отсутствии в `info` сохраняются из существующего JSON (состояние деплоя).
+- Для GLOBAL команда `publish` всегда записывает обязательное поле `"onStart": true`. Для LOGIC она берёт значение из `info.onStart`, затем из существующего JSON, по умолчанию — `true`. Для TEMPLATE поле отсутствует.
 
 ## Веб-интерфейс
 

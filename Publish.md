@@ -81,7 +81,8 @@
 
 - **Тип** определяется по содержимому: `info` + `trigger`/`compute` → LOGIC; `update()` без `info` → TEMPLATE; иначе GLOBAL.
 - **Версия для changelog** — из `info.version` логического файла; при нескольких логических пометьте основной `"primary": true` (иначе при разных версиях будет ошибка `version-ambiguous`). Для чисто глобальных папок — верхнеуровневое `"version"` в манифесте.
-- Для GLOBAL/TEMPLATE `name`/`desc` берутся из манифеста → существующего JSON → имени папки; `onStart` у них не эмитится. Для LOGIC `active`/`sync` при отсутствии в `info` сохраняются из существующего JSON (состояние деплоя).
+- Для GLOBAL/TEMPLATE `name`/`desc` берутся из манифеста → существующего JSON → имени папки. Для LOGIC `active`/`sync` при отсутствии в `info` сохраняются из существующего JSON (состояние деплоя).
+- Для GLOBAL команда `publish` всегда записывает обязательное поле `"onStart": true`. Для LOGIC она берёт значение из `info.onStart`, затем из существующего JSON, по умолчанию — `true`. Для TEMPLATE поле отсутствует.
 
 ## Запуск из IntelliJ IDEA / WebStorm
 

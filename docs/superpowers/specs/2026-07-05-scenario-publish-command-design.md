@@ -123,14 +123,14 @@
 | `name` | `info.name` | манифест → существующий JSON → имя папки |
 | `desc` | `info.description` | манифест → существующий JSON → `""` |
 | `active` | `info.active`, деф. `true` | существующий JSON, деф. `true` |
-| `onStart` | `info.onStart`, **деф. `true`** | **не эмитится** |
+| `onStart` | LOGIC — `info.onStart` → существующий JSON → `true`. У TEMPLATE поле отсутствует | **всегда `true`** |
 | `sync` | `info.sync`, деф. `false` | существующий JSON, деф. `false` |
 | `type` | `LOGIC` / `TEMPLATE` | `GLOBAL` |
 
 - Скалярные поля `info` (`name`, `description`, `onStart`, `active`, `sync`, `version`) извлекаются **статически через acorn** — на практике это всегда строковые/булевы литералы, исполнять код сценария не нужно. Если поле задано не-литералом — ошибка с понятным сообщением.
 - Для LOGIC `info` — источник правды: `name/desc/onStart/active/sync` берутся из него (с дефолтами), а НЕ из существующего JSON.
-- Для GLOBAL `info` нет: `name/desc/active/sync` берутся из манифеста → существующего JSON → дефолтов. Поле `onStart` у глобальных не эмитится.
-- Сериализация — `JSON.stringify(obj, null, 2)`. Порядок ключей: `name, desc, active, onStart(только LOGIC/TEMPLATE), sync, data, type` — чтобы минимизировать diff с текущими файлами.
+- Для GLOBAL значения `name/desc/active/sync` берутся из манифеста → существующего JSON → дефолтов. Поле `onStart` обязательно и всегда равно `true`.
+- Сериализация — `JSON.stringify(obj, null, 2)`. Ключи идут в порядке `name, desc, active, onStart, sync, data, type`. Для TEMPLATE ключ `onStart` пропускается.
 
 ## 6. Версия и проверка changelog
 
@@ -197,7 +197,7 @@
 
 - `detectType`: LOGIC/GLOBAL/TEMPLATE на реальных исходниках репозитория.
 - `parseInfo`: извлечение полей + дефолты (`onStart` деф. `true`) + ошибка на не-литерале.
-- `generateJson`: golden-сравнение с эталонным `scenarioTemplate` (в т.ч. отсутствие `onStart` у GLOBAL, порядок ключей).
+- Тесты `generateJson` проверяют поля `scenarioTemplate`, включая обязательное `"onStart": true` у GLOBAL и порядок ключей.
 - `manifest`: автогенерация и привязка к существующим JSON (LOGIC по имени, GLOBAL по содержимому).
 - `changelog`: разные форматы заголовков; выбор версии (один/несколько логических/`primary`/fallback).
 - `zip`: корректная структура архива, отсутствие `__MACOSX`, распаковывается системным `unzip`.
